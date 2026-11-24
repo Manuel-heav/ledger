@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ledgerprivate.tests">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+  <application android:label="Ledger device test" />
+  <instrumentation android:name=".LedgerSmoke" android:targetPackage="app.ledgerprivate.mobile" />
+</manifest>

@@ -1,0 +1,6 @@
+// Make native dependencies use the same installed NDK as React Native.
+subprojects {
+    plugins.withId("com.android.library") {
+        androidComponents.finalizeDsl { dsl -> dsl.ndkVersion = "27.1.12297006" }
+    }
+}
