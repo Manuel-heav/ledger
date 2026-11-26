@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+    />
+    <title>Ledger · Email confirmation</title>
+    <script>
+      // Use status flags only. Never forward, store or display callback credentials.
+      const result = (() => {
+        const fragment = new URLSearchParams(location.hash.slice(1))
+        const query = new URLSearchParams(location.search)
+        const failed = [fragment, query].some((p) => p.has('error') || p.has('error_code'))
+        const signup = fragment.get('type') === 'signup' && fragment.has('access_token')
+        try {
+          history.replaceState(null, '', location.pathname)
+        } catch {
+          return 'close'
+        }
+        return failed ? 'error' : signup ? 'signup' : 'return'
+      })()
+    </script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        min-height: 100svh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background: #f5f7f2;
+        color: #112f27;
+        font:
+          17px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        padding: clamp(28px, 7vw, 54px);
+        width: min(100%, 510px);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+      }
+      svg {
+        width: 42px;
+        height: 42px;
+      }
+      h1 {
+        font-size: clamp(31px, 6vw, 40px);
+        line-height: 1.12;
+        letter-spacing: -0.045em;
+        margin: 44px 0 16px;
+      }
+      p {
+        color: #455e55;
+      }
+      a {
+        display: inline-block;
+        font-weight: 650;
+        background: #145c47;
+        color: #fff;
+        padding: 14px 24px;
+        border-radius: 14px;
+        text-decoration: none;
+        margin-top: 10px;
+      }
+      a:focus-visible {
+        outline: 3px solid #68b18e;
+        outline-offset: 4px;
+      }
+      footer {
+        margin-top: 36px;
+        padding-top: 18px;
+        border-top: 1px solid #cfddd2;
+        color: #45695a;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg aria-hidden="true" viewBox="0 0 42 42">
+          <rect width="42" height="42" rx="12" fill="#143d32" />
+          <rect x="10" y="10" width="6" height="22" rx="2" fill="#fbfff3" />
+          <rect x="18" y="14" width="6" height="18" rx="2" fill="#b7f180" />
+          <rect x="26" y="18" width="6" height="14" rx="2" fill="#8bd698" />
+        </svg>
+        Ledger
+      </header>
+      <h1>Return to Ledger</h1>
+      <p>
+        Open <strong>Settings → Cloud sync</strong> on your Android device and sign in with the email and
+        password you used to create your account.
+      </p>
+      <a href="ledgerprivate://cloud" rel="noreferrer">Open Ledger</a>
+      <footer>Keep this link private. You can close this page.</footer>
+    </main>
+    <script>
+      if (result === 'signup') {
+        document.querySelector('h1').textContent = 'Finish signing in'
+      } else if (result === 'error') {
+        document.querySelector('h1').textContent = 'Check your link'
+        document.querySelector('p').textContent =
+          'This link may have expired or already been used. Try signing in to Ledger. If your email still needs confirmation, use the latest email from Ledger.'
+      } else if (result === 'close') {
+        document.querySelector('footer').textContent =
+          'Close this tab without copying the address. It may contain private sign-in details.'
+      }
+    </script>
+  </body>
+</html>
