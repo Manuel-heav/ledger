@@ -21,6 +21,10 @@ export LEDGER_STORE="$PWD/.local/release.jks"
 export LEDGER_PASS="$(cat .local/keypass)"
 node <<'JS'
 const fs=require('fs'),p='android/app/build.gradle';let t=fs.readFileSync(p,'utf8')
+// Expo prebuild may have been run for an earlier version of this app.
+const {expo}=require('./app.json')
+t=t.replace(/versionCode \d+/, 'versionCode '+expo.android.versionCode)
+   .replace(/versionName "[^"]+"/, 'versionName '+JSON.stringify(expo.version))
 if(!t.includes('LEDGER_STORE')){
  t=t.replace('signingConfigs {',`signingConfigs {
         ledger {
@@ -33,8 +37,8 @@ if(!t.includes('LEDGER_STORE')){
  if(idx<0) throw Error('Missing release variant')
  t=t.slice(0,idx)+t.slice(idx).replace('signingConfig signingConfigs.debug','signingConfig signingConfigs.ledger')
  if(!t.includes('signingConfig signingConfigs.ledger'))throw Error('No release signing configuration')
- fs.writeFileSync(p,t)
 }
+fs.writeFileSync(p,t)
 JS
 (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures="${ABIS:-arm64-v8a,armeabi-v7a}" --max-workers=4 -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1g" --console=plain)
 cp android/app/build/outputs/apk/release/app-release.apk artifacts/Ledger.apk

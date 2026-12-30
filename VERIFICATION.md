@@ -1,4 +1,8 @@
-# Ledger 1.0.1 verification
+# Ledger 1.0.2 verification
+
+Installed the signed APK for version code 3 over 1.0.1 on an Android 12 ARM64 emulator. Both packages used the same signing certificate. Android's screenshot action previously captured a blank app window. After the update it captured the visible dashboard. The bundled Supabase client settings matched the existing configuration. TypeScript and all 15 automated tests passed.
+
+## Earlier verification for 1.0.1
 
 The signed release uses package `app.ledgerprivate.mobile`, version code 2, minimum Android API 24 and target API 36. It contains arm64-v8a and armeabi-v7a libraries. Android Build Tools verified the v2 signature. The embedded client settings matched the private deployment. Build your own APK to connect to your project.
 

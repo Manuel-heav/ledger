@@ -6,7 +6,6 @@ import {
   useFonts,
 } from '@expo-google-fonts/manrope'
 import { Stack, router } from 'expo-router'
-import { usePreventScreenCapture } from 'expo-screen-capture'
 import { StatusBar } from 'expo-status-bar'
 import React, { useCallback, useEffect, useReducer, useState } from 'react'
 import { ActivityIndicator, AppState, Text, View, useColorScheme } from 'react-native'
@@ -28,7 +27,6 @@ export default function Layout() {
     [hidden, hide] = useState(false)
   const [, refresh] = useReducer((x) => x + 1, 0)
   const system = useColorScheme()
-  usePreventScreenCapture()
   useEffect(() => {
     init()
       .then((vault) => {

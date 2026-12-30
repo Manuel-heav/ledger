@@ -18,6 +18,8 @@ The [Android screenshots](docs/screens) use fictional records. For an offline to
 
 ## First use
 
+Ledger allows Android screenshots and screen recording from version 1.0.2. Use the eye icon to hide balances and review other visible details before sharing. The optional app lock still applies when you leave the app.
+
 1. [Build the APK](#build-and-run) and install `artifacts/Ledger.apk` on an ARM Android device. Verify the checksum from the project root with `shasum -a 256 -c artifacts/Ledger.apk.sha256`.
 2. Open **Settings → App lock**. Choose a 6–12 digit PIN and optionally enable strong device biometrics. Make a private backup before relying exclusively on this device.
 3. Create one owner per person, including yourself, in **Accounts**. Set initials, a color and any opening amount. Under **Banks & Wallets**, add a location for each bank account, wallet or cash holding. Pick a default to speed up entry.
