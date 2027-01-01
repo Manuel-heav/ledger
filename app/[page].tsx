@@ -1,5 +1,6 @@
 import React from 'react'
 import { Loans, LoanForm, LoanDetail } from '../src/loans'
+import { HoldingsView } from '../src/HoldingsView'
 import { Importer } from '../src/import'
 import {
   AccountForm,
@@ -26,6 +27,7 @@ const pages: Record<string, React.ComponentType> = {
   reconcile: Reconciliation,
   verify: Verify,
   allocations: Allocations,
+  holdings: HoldingsView,
   entry: EntryDetail,
   new: TransactionForm,
   contacts: Directory,

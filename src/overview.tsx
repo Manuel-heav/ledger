@@ -42,6 +42,7 @@ import {
   total,
 } from './book'
 import { LoanLink } from './loans'
+import { HoldingsLink } from './HoldingsView'
 import { shareReport } from './files'
 import {
   AccountRow,
@@ -554,6 +555,7 @@ export function Transactions({ detail = false }: { detail?: boolean }) {
               onPress={() => go('new', { [a.side]: a.id })}
             />
           </Row>
+          <HoldingsLink account={a} />
           {a.side === 'owner' && <LoanLink owner={a.id} />}
           {a.side === 'storage' && (
             <Box>

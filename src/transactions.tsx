@@ -60,7 +60,8 @@ import {
   useLedger,
 } from './ui'
 import { get, uid } from './vault'
-import { byName, belongsTo, destinations, destinationLabel, loansFor } from './people'
+import { byName, belongsTo, destinations, destinationLabel, loansFor, people } from './people'
+import { HoldingsLink } from './HoldingsView'
 import { LoanLink } from './loans'
 function ReceiverFields({
   bank,
@@ -699,6 +700,8 @@ export function Directory() {
     [q, Q] = useState('')
   const list = method ? b.methods : b.contacts,
     chosen = list.find((a) => a.id === contact)
+  const linkedOwner =
+    chosen && !method ? people(b).find((person) => person.contact?.id === chosen.id)?.owner : undefined
   const saved = destinations(b, chosen)
   const associated = chosen ? loansFor(b, { contact: chosen.id }) : []
   const history = chosen
@@ -726,6 +729,7 @@ export function Directory() {
             />
           ))}
           {!saved.length && <T muted>Enter a bank and account when sending money to save them here.</T>}
+          {linkedOwner && <HoldingsLink account={linkedOwner} />}
           <LoanLink contact={chosen.id} />
           <Head title="Across all accounts" />
           <Box>
