@@ -13,8 +13,8 @@ import {
   Undo2,
   X,
 } from 'lucide-react-native'
-import React, { useRef, useState } from 'react'
-import { Alert, Image, View } from 'react-native'
+import React, { useMemo, useRef, useState } from 'react'
+import { Alert, Image, Switch, View } from 'react-native'
 import {
   abs,
   accounts,
@@ -26,7 +26,9 @@ import {
   inverse,
   journal,
   Kind,
-  labels,
+  Destination,
+  entryLabel,
+  loanId,
   maskedAccount,
   receiverDetails,
   leg,
@@ -58,11 +60,48 @@ import {
   useLedger,
 } from './ui'
 import { get, uid } from './vault'
-function ReceiverInfo({ entry }: { entry: import('./book').Entry }) {
+import { byName, belongsTo, destinations, destinationLabel, loansFor } from './people'
+import { LoanLink } from './loans'
+function ReceiverFields({
+  bank,
+  account,
+  setBank,
+  setAccount,
+}: {
+  bank: string
+  account: string
+  setBank: (v: string) => void
+  setAccount: (v: string) => void
+}) {
+  return (
+    <>
+      {' '}
+      <Field
+        label="Receiver bank · Optional"
+        placeholder="Bank or wallet name"
+        value={bank}
+        autoCapitalize="words"
+        maxLength={120}
+        onChangeText={setBank}
+      />
+      <Field
+        label="Receiver account · Optional"
+        placeholder="Account number or IBAN"
+        value={account}
+        autoCorrect={false}
+        autoCapitalize="none"
+        autoComplete="off"
+        maxLength={80}
+        onChangeText={setAccount}
+      />
+    </>
+  )
+}
+function ReceiverInfo({ entry, title = 'Receiver details' }: { entry: Destination; title?: string }) {
   const [visible, setVisible] = useState(false)
   return (
     <Box>
-      <T muted>Receiver details</T>
+      <T muted>{title}</T>
       {!!entry.receiverBank && <T>{entry.receiverBank}</T>}
       {!!entry.receiverAccount && (
         <Row>
@@ -108,11 +147,14 @@ export function TransactionForm() {
   const [fee, F] = useState(extra.length ? format(abs(BigInt(extra[0].delta)), false) : ''),
     [fo, FO] = useState(first(extra, 'owner') || ''),
     [fs, FS] = useState(first(extra, 'storage') || '')
+  const initial = b.contacts.find((x) => x.id === p.contact)
+  const [preset] = useState(() => edit ?? (initial ? destinations(b, initial)[0] : undefined))
   const [note, N] = useState(edit?.note ?? p.note ?? ''),
-    [party, Y] = useState(edit?.party ?? ''),
-    [receiverBank, setReceiverBank] = useState(edit?.receiverBank ?? ''),
-    [receiverAccount, setReceiverAccount] = useState(edit?.receiverAccount ?? ''),
-    [contact, C] = useState(edit?.contact ?? ''),
+    [party, Y] = useState(edit?.party ?? initial?.name ?? ''),
+    [receiverBank, setReceiverBank] = useState(preset?.receiverBank ?? ''),
+    [receiverAccount, setReceiverAccount] = useState(preset?.receiverAccount ?? ''),
+    [remember, setRemember] = useState(edit?.rememberReceiver !== false),
+    [contact, C] = useState(edit?.contact ?? initial?.id ?? ''),
     [method, M] = useState(edit?.method ?? ''),
     [ref, R] = useState(edit?.ref ?? '')
   const [at, D] = useState(
@@ -136,6 +178,47 @@ export function TransactionForm() {
     targetOptions = (isOwner ? os : ss).filter((a) => a.id !== source)
   const categories: Kind[] = ['deposit', 'withdrawal', 'owners', 'banks', 'fee', 'adjustment']
   const titles = ['Receive', 'Send', 'Owner transfer', 'Bank transfer', 'Fee', 'Correct']
+  const selected = b.contacts.find((item) => item.id === contact)
+  const saved = useMemo(() => destinations(b, selected), [b, selected])
+  const enteredFor = useRef(edit?.party?.trim().toLowerCase() ?? '')
+  const onReceiverEdit = (set: (value: string) => void) => (value: string) => {
+    enteredFor.current = party.trim().toLowerCase()
+    set(value)
+  }
+  const chooseDestination = (d?: Destination) => {
+    enteredFor.current = ''
+    setReceiverBank(d?.receiverBank ?? '')
+    setReceiverAccount(d?.receiverAccount ?? '')
+  }
+  const changeParty = (value: string, explicit = false) => {
+    const next = byName(b, value)
+    // Never carry one person's account into a payment to somebody else.
+    if (
+      explicit ||
+      (contact && contact !== next?.id) ||
+      (enteredFor.current && enteredFor.current !== value.trim().toLowerCase()) ||
+      (next && next.id !== contact)
+    ) {
+      chooseDestination(destinations(b, next)[0])
+      setRemember(true)
+    }
+    Y(value)
+    C(next?.id ?? '')
+  }
+  const contactPicker = !!b.contacts.length && (
+    <Select
+      title="Saved contact"
+      value={contact}
+      items={[{ id: '', name: 'Enter a name' }, ...b.contacts]}
+      set={(id) => changeParty(b.contacts.find((o) => o.id === id)?.name ?? '', true)}
+    />
+  )
+  if (edit?.loan)
+    return (
+      <Screen title={entryLabel(edit)}>
+        <T>Reverse this record from the loan history before entering a correction.</T>
+      </Screen>
+    )
   let residual: bigint | undefined
   try {
     residual = parse(amount) - sum(parts.map((r) => parse(r.amount)))
@@ -196,8 +279,7 @@ export function TransactionForm() {
       })
     let linked = contact
     if (party.trim() && !linked) {
-      linked =
-        b.contacts.find((item) => item.name.toLowerCase() === party.trim().toLowerCase())?.id || uid()
+      linked = byName(b, party)?.id || uid()
       if (!b.contacts.some((i) => i.id === linked))
         changes.push({ type: 'contact', id: linked, name: party.trim() })
     }
@@ -209,6 +291,7 @@ export function TransactionForm() {
       at: at.toISOString(),
       party: party.trim(),
       ...receiverDetails(kind, receiverBank, receiverAccount),
+      ...(kind === 'withdrawal' && linked && !remember ? { rememberReceiver: false } : {}),
       note: note.trim(),
       method,
       contact: linked || undefined,
@@ -372,37 +455,54 @@ export function TransactionForm() {
           )}
         </>
       )}
+      {kind === 'withdrawal' && contactPicker}
       {!between && (
         <Field
           label={kind === 'deposit' ? 'Sender · Optional' : 'Recipient · Optional'}
           placeholder="Name or organization"
           value={party}
-          onChangeText={(x) => {
-            Y(x)
-            C('')
-          }}
+          onChangeText={changeParty}
         />
       )}
       {kind === 'withdrawal' && (
         <>
-          <Field
-            label="Receiver bank · Optional"
-            placeholder="Bank or wallet name"
-            value={receiverBank}
-            autoCapitalize="words"
-            maxLength={120}
-            onChangeText={setReceiverBank}
+          {saved.length > 1 && (
+            <Select
+              title="Saved accounts"
+              value={String(
+                saved.findIndex(
+                  (d) =>
+                    (d.receiverBank ?? '') === receiverBank &&
+                    (d.receiverAccount ?? '') === receiverAccount,
+                ),
+              )}
+              placeholder="Use a saved account"
+              items={saved.map((d, i) => ({
+                id: String(i),
+                name: (i === 0 ? 'Latest · ' : '') + destinationLabel(d),
+              }))}
+              set={(id) => chooseDestination(saved[Number(id)])}
+            />
+          )}
+          <ReceiverFields
+            bank={receiverBank}
+            account={receiverAccount}
+            setBank={onReceiverEdit(setReceiverBank)}
+            setAccount={onReceiverEdit(setReceiverAccount)}
           />
-          <Field
-            label="Receiver account · Optional"
-            placeholder="Account number or IBAN"
-            value={receiverAccount}
-            autoCorrect={false}
-            autoCapitalize="none"
-            autoComplete="off"
-            maxLength={80}
-            onChangeText={setReceiverAccount}
-          />
+          {!!party.trim() && !!(receiverBank.trim() || receiverAccount.trim()) && (
+            <Row>
+              <T flex size={13}>
+                Remember these details in Contacts
+              </T>
+              <Switch
+                accessibilityLabel="Remember these details in Contacts"
+                value={remember}
+                onValueChange={setRemember}
+                trackColor={{ true: c.accent }}
+              />
+            </Row>
+          )}
         </>
       )}
       {kind === 'adjustment' && <Field label="Reason for correction" value={note} onChangeText={N} />}
@@ -426,27 +526,8 @@ export function TransactionForm() {
               onPress={() => date('time')}
             />
           </Row>
-          {!!b.contacts.length && (
-            <Select
-              title="Saved contact"
-              items={[{ id: '', name: 'None' }, ...b.contacts]}
-              value={contact}
-              set={(id) => {
-                C(id)
-                Y(b.contacts.find((o) => o.id === id)?.name || '')
-              }}
-            />
-          )}
-          {between && (
-            <Field
-              label="Sender or recipient"
-              value={party}
-              onChangeText={(x) => {
-                Y(x)
-                C('')
-              }}
-            />
-          )}
+          {kind !== 'withdrawal' && contactPicker}
+          {between && <Field label="Sender or recipient" value={party} onChangeText={changeParty} />}
           {kind !== 'adjustment' && (
             <Field label="Description" value={note} onChangeText={N} placeholder="What was this for?" />
           )}
@@ -517,8 +598,14 @@ export function EntryDetail() {
     replacement = b.entries.find((r) => r.replaces === id),
     record = v.rows.find((r) => r.batch.changes.some((x) => x.type === 'entry' && x.id === id))
   const photo = e.receipt && v.photo(e.receipt)
+  const loan = loanId(e.undo ? (b.index.get(e.undo) ?? e) : e)
+  const activeRepayments = e.loan?.type === 'issue' && !!b.loans.get(e.id)?.paid
   return (
-    <Screen title={labels[e.kind]}>
+    <Screen title={entryLabel(e)}>
+      {loan && <Btn soft title="View loan and repayments" onPress={() => go('loan', { id: loan })} />}
+      {!!e.contact && !e.loan && (
+        <Btn small soft title="View contact" onPress={() => go('contacts', { contact: e.contact! })} />
+      )}
       <T muted>{new Date(e.at).toLocaleString()}</T>
       {(['owner', 'storage', 'clearing'] as const).map((side) => {
         const legs = e.legs.filter((l) =>
@@ -574,9 +661,10 @@ export function EntryDetail() {
           />
         ) : null,
       )}
-      {!reversal && !e.undo && (
+      {activeRepayments && <T muted>Reverse the repayments first to cancel this loan.</T>}
+      {!reversal && !e.undo && !activeRepayments && (
         <>
-          {e.kind !== 'opening' && (
+          {e.kind !== 'opening' && !e.loan && (
             <Btn title="Edit transaction" icon={Edit3} onPress={() => go('new', { id })} />
           )}
           <Btn danger title="Reverse entry" icon={Undo2} onPress={() => S(!show)} />
@@ -601,22 +689,44 @@ export function EntryDetail() {
 }
 export function Directory() {
   const { b, c, save } = useLedger(),
-    method = params().page === 'methods',
+    p = params(),
+    method = p.page === 'methods',
     [name, N] = useState(''),
-    [contact, C] = useState(''),
+    [contact, C] = useState(p.contact ?? ''),
+    [bank, setBank] = useState(''),
+    [number, setNumber] = useState(''),
+    [details, showDetails] = useState(false),
     [q, Q] = useState('')
   const list = method ? b.methods : b.contacts,
     chosen = list.find((a) => a.id === contact)
-  const history = b.entries
-    .filter(
-      (e) => e.contact === contact || (e.party && e.party.toLowerCase() === chosen?.name.toLowerCase()),
-    )
-    .reverse()
+  const saved = destinations(b, chosen)
+  const associated = chosen ? loansFor(b, { contact: chosen.id }) : []
+  const history = chosen
+    ? b.entries
+        .filter((e) => {
+          const linked = loanId(e.undo ? (b.index.get(e.undo) ?? e) : e)
+          return linked ? associated.some((l) => l.id === linked) : belongsTo(e, chosen)
+        })
+        .reverse()
+    : []
   return (
     <Screen title={chosen?.name ?? (method ? 'Payment methods' : 'Contacts')}>
       {chosen ? (
         <>
           <Btn title="All contacts" soft onPress={() => C('')} />
+          <Btn
+            title="Send money"
+            onPress={() => go('new', { contact: chosen.id, kind: 'withdrawal' })}
+          />
+          {saved.map((d, i) => (
+            <ReceiverInfo
+              key={JSON.stringify(d)}
+              entry={d}
+              title={i === 0 ? 'Receiver details · Latest' : 'Saved receiver details'}
+            />
+          ))}
+          {!saved.length && <T muted>Enter a bank and account when sending money to save them here.</T>}
+          <LoanLink contact={chosen.id} />
           <Head title="Across all accounts" />
           <Box>
             {history.map((e) => (
@@ -633,14 +743,35 @@ export function Directory() {
             onChangeText={N}
             placeholder={method ? 'Payment method' : 'Name or organization'}
           />
+          {!method && (
+            <Btn
+              soft
+              small
+              title={details ? 'Hide receiver fields' : 'Add receiver details'}
+              onPress={() => showDetails(!details)}
+            />
+          )}
+          {details && !method && (
+            <ReceiverFields bank={bank} account={number} setBank={setBank} setAccount={setNumber} />
+          )}
           <Btn
             icon={Plus}
             title={method ? 'Add method' : 'Add contact'}
             onPress={() =>
               attempt(() => {
                 if (method) ensure(!standard.includes(name.trim()), 'Method exists')
-                save([{ type: method ? 'method' : 'contact', name: name.trim(), id: uid() }])
+                save([
+                  {
+                    type: method ? 'method' : 'contact',
+                    name: name.trim(),
+                    id: uid(),
+                    ...(!method && details ? receiverDetails('withdrawal', bank, number) : {}),
+                  },
+                ])
                 N('')
+                setBank('')
+                setNumber('')
+                showDetails(false)
               })
             }
           />

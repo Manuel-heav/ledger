@@ -10,6 +10,7 @@ import {
   FileUp,
   Fingerprint,
   History,
+  HandCoins,
   Landmark,
   Lock,
   LogOut,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { Alert, Image, Modal, KeyboardAvoidingView } from 'react-native'
-import { ensure, format, labels } from './book'
+import { ensure, format, entryLabel } from './book'
 import { readFile, shareBackup } from './files'
 import {
   attempt,
@@ -232,6 +233,7 @@ export function Settings() {
         <Menu icon={Landmark} title="Banks & Wallets" onPress={() => go('banks')} />
         <Menu icon={Scale} title="Reconciliation" onPress={() => go('reconcile')} />
         <Menu icon={Contact} title="Contacts" onPress={() => go('contacts')} />
+        <Menu icon={HandCoins} title="Loans" onPress={() => go('loans')} />
         <Menu icon={Wallet} title="Payment methods" onPress={() => go('methods')} />
         <Menu icon={History} title="Audit history" onPress={() => go('audit')} />
       </Box>
@@ -507,7 +509,7 @@ export function Audit() {
               x.type === 'entry' ? (
                 <Tap key={i} onPress={() => go('entry', { id: x.id })}>
                   <T>
-                    {labels[x.kind]} · {x.note || x.party || format(x.legs[0].delta)} →
+                    {entryLabel(x)} · {x.note || x.party || format(x.legs[0].delta)} →
                   </T>
                 </Tap>
               ) : (

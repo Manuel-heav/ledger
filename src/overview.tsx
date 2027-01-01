@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   FileText,
   Landmark,
+  HandCoins,
   Plus,
   Scale,
   Search,
@@ -40,6 +41,7 @@ import {
   reserved,
   total,
 } from './book'
+import { LoanLink } from './loans'
 import { shareReport } from './files'
 import {
   AccountRow,
@@ -120,17 +122,20 @@ export function Dashboard() {
       >
         <Flow income={income} out={out} />
       </Hero>
-      <Row style={{ justifyContent: 'space-evenly' }}>
+      <Row gap={2} style={{ justifyContent: 'space-evenly' }}>
         {[
           { icon: ArrowDownLeft, name: 'Receive', kind: 'deposit' },
           { icon: ArrowUpRight, name: 'Send', kind: 'withdrawal' },
           { icon: ArrowLeftRight, name: 'Transfer', kind: 'owners' },
+          { icon: HandCoins, name: 'Loans', kind: 'loans' },
           { icon: Scale, name: 'Reconcile', kind: '' },
         ].map(({ icon: Icon, name, kind }, i) => (
           <Tap
             key={name}
             style={{ flex: 1, alignItems: 'center', gap: 7 }}
-            onPress={() => (kind ? go('new', { kind }) : go('reconcile'))}
+            onPress={() =>
+              kind === 'loans' ? go('loans') : kind ? go('new', { kind }) : go('reconcile')
+            }
           >
             <View
               style={{
@@ -340,7 +345,9 @@ export function AccountForm() {
     a = b.accounts.get(p.id),
     side = a?.side ?? (p.side as Side) ?? 'owner',
     owner = side === 'owner'
-  const [name, N] = useState(a?.name ?? ''),
+  const [name, N] = useState(
+      a?.name ?? (owner ? b.contacts.find((c) => c.id === p.contact)?.name : undefined) ?? '',
+    ),
     [initial, I] = useState(a?.initials ?? ''),
     [inst, S] = useState(a?.institution ?? ''),
     [mask, M] = useState(a?.mask ?? ''),
@@ -547,6 +554,7 @@ export function Transactions({ detail = false }: { detail?: boolean }) {
               onPress={() => go('new', { [a.side]: a.id })}
             />
           </Row>
+          {a.side === 'owner' && <LoanLink owner={a.id} />}
           {a.side === 'storage' && (
             <Box>
               <Menu

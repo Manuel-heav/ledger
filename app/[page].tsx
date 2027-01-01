@@ -1,4 +1,5 @@
 import React from 'react'
+import { Loans, LoanForm, LoanDetail } from '../src/loans'
 import { Importer } from '../src/import'
 import {
   AccountForm,
@@ -28,6 +29,10 @@ const pages: Record<string, React.ComponentType> = {
   entry: EntryDetail,
   new: TransactionForm,
   contacts: Directory,
+  loans: Loans,
+  lend: LoanForm,
+  loan: LoanDetail,
+  repay: LoanForm,
   methods: Directory,
   import: Importer,
 }

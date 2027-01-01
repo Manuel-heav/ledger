@@ -57,7 +57,7 @@ import {
   describe,
   Entry,
   format,
-  labels,
+  entryLabel,
   net,
 } from './book'
 import type { Vault } from './vault'
@@ -772,7 +772,7 @@ export function Activity({ e, account, running }: { e: Entry; account?: string; 
         </View>
         <View style={{ flex: 1, gap: 3 }}>
           <T weight={800} lines={1} size={14}>
-            {e.party || labels[e.kind]}
+            {e.loan ? entryLabel(e) : e.party || entryLabel(e)}
             {b.reversed.has(e.id) ? ' · Reversed' : ''}
           </T>
           <T muted size={12} lines={1}>

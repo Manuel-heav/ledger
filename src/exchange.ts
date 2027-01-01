@@ -7,7 +7,7 @@ import {
   describe,
   ensure,
   format,
-  labels,
+  entryLabel,
   maskedAccount,
   parse,
   report,
@@ -145,7 +145,7 @@ export function statementGrid(b: Book, a: Account, from: string, to: string) {
     ],
     ...r.rows.map(({ e, delta, running }) => [
       day(e.at),
-      labels[e.kind],
+      entryLabel(e),
       describe(b, e, 'owner'),
       describe(b, e, 'storage'),
       [e.party, e.receiverBank, e.receiverAccount && maskedAccount(e.receiverAccount)]
