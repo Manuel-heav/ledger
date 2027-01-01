@@ -1,4 +1,13 @@
-# Ledger 1.0.3 verification
+# Ledger 1.1.0 verification
+
+- Installed the signed update (version code 5) over 1.0.3 on a disconnected Android 12 ARM64 emulator. Verified the signing certificate, project configuration and APK checksum. The existing synthetic encrypted vault reopened at 1,115.15 ETB. No production data was read or written and no migration was applied to the hosted project.
+- A payment recorded in 1.0.3 appeared under its contact with a masked account. Both **Send money** from the contact and the **Saved contact** selector in Send filled in the bank and account, including leading zeros. Switching to a contact with no saved details cleared both fields.
+- Lent 500 ETB from Alex to Sam, then repaid 125.25 ETB. After an offline restart the contact and loan detail both showed 374.75 ETB outstanding. The remaining payment marked the loan paid. After another restart the two balances were back to 965.15 ETB and 150.00 ETB with the original total preserved.
+- Type checking and 22 automated tests passed. Tests covered loans in opposite directions, linked contacts, reversed payments, invalid dates, insufficient funds, conflicting offline repayments, retries and replay of historical sends. PGlite ran the existing SQL migrations in memory and verified ordered batch replay, stale revision rejection and idempotent loan repayment through the database function.
+- All three Android instrumentation stages passed on a fresh test vault. These also checked saved receiver autofill across restarts, issuing and fully settling a loan in two payments, unchanged ownership and storage totals after settlement, split sends, reversal, imports, editing, reports and PIN locking.
+- Device testing used fictional records. This release did not exercise production sync or a physical handset.
+
+## Ledger 1.0.3 verification
 
 - Installed the signed Android update (version code 4) over 1.0.2 on a disconnected Android 12 ARM64 emulator. The synthetic encrypted vault reopened with its earlier entries and the same 1,000.20 ETB balance. The signing certificate and configured project were unchanged.
 - Tapped the lowest Send field with the software keyboard enabled. Verified that it moved above the keyboard, scrolling stayed available, and Save was accessible. Entered a receiver account starting with zeros, checked masking and reveal, then reopened Edit and verified the original value.

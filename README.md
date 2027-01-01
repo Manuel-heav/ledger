@@ -35,7 +35,23 @@ Version 1.0.3 keeps the active field in view as the Android keyboard opens. You 
 
 In **Send**, add **Receiver bank** and **Receiver account** independently if needed. An account number is text, so leading zeros, spaces and letters survive. These fields describe the external destination only. They never add an account, change postings or initiate a transfer. The transaction detail masks the account until you tap **Show account**. PDF and Excel statements mask it, too. Search and **Edit transaction** use the complete details. Synced journals and complete backups include the full values. Keep them private.
 
-Install updates over the existing app to preserve the encrypted vault, including any pending changes. No data migration is needed for these optional fields.
+### Saved receivers
+
+In **Send**, select a saved contact or enter a recipient name. Enter the bank and account once and leave **Remember these details in Contacts** on. The next time you choose the contact, Ledger fills in the latest saved details. Check them before saving, especially when two people have similar names. For multiple destinations, use **Saved accounts**. Turning off the switch keeps that payment’s details in its own history and excludes them from future suggestions.
+
+You can also add a contact and receiver details under **Settings → Contacts**. Open a contact to reveal the account number or tap **Send money**. Ledger picks up details from existing named payments without rewriting them. Reversed sends are excluded. Each payment retains its own snapshot.
+
+## Loans between owners
+
+1. Tap **Loans → New loan** on the dashboard. Or open a contact, tap **Loans**, then choose **Lend** or **Borrow** from that person’s perspective.
+2. Choose the lender and borrower. Ledger suggests ownership accounts using previous loans or matching names. If a contact needs an account, select one or create it. Check the two ownership accounts shown before confirming.
+3. Enter the principal, date and optional due date and note. The principal moves from the lender’s available balance to the borrower’s. Bank, wallet and cash balances stay unchanged. **Do not enter a second owner transfer for the same loan.**
+4. Open the loan and choose **Record repayment**. Enter a partial payment or **Use remaining amount** to settle it. A repayment moves ownership back to the lender. Both actions require sufficient unallocated funds.
+5. Check each person’s **Owed to this person** and **This person owes** totals. Opposite-direction loans stay separate. If you made a mistake, open the transaction in the loan history and reverse it with a reason. Reverse any repayments before reversing the loan.
+
+For example, if Alex lends Sam 500 ETB and Sam repays 125.25 ETB, the loan shows 374.75 ETB outstanding. This is principal only. The loan records a change to funds you manage inside Ledger. It does not send money through a bank, calculate interest or convert old transfers into loans.
+
+Install 1.1.0 over the existing app on all devices before using loans. Keep the app installed to preserve the encrypted vault and pending changes. Older versions display these postings as ordinary owner transfers. The update uses the existing journal format and requires no data migration.
 
 ## Accounting rules
 
@@ -43,6 +59,7 @@ Install updates over the existing app to preserve the encrypted vault, including
 | --- | --- | --- |
 | Receive or send | One owner increases or decreases | The same net amount across locations |
 | Owner transfer | Move between owners | Unchanged |
+| Loan or repayment | Lender to borrower, or back on repayment | Unchanged |
 | Bank transfer | Unchanged | Move between locations |
 | Fee | Deduct from the selected owner | Deduct from the selected location |
 | Correction | Signed adjustment with a reason | Equal signed adjustment |
@@ -93,7 +110,7 @@ The release keystore and its password are stored separately from source in `.loc
 
 ## Verification and maintenance
 
-- `npm test` runs the domain, reconciliation, sync, import, statement and PostgreSQL tests. PGlite executes all migrations using minimal Auth and Storage fixtures. See [verification notes](VERIFICATION.md) for hosted and Android test results.
+- `npm test` runs the accounting, saved receiver, loan, reconciliation, sync, import, statement and PostgreSQL tests. PGlite executes all migrations using minimal Auth and Storage fixtures. See [verification notes](VERIFICATION.md) for hosted and Android test results.
 - With Docker and Supabase CLI 3.8, run `supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor` then `npm run test:local`. This separate integration test creates disposable local users and verifies live Auth, RPC, RLS and private object access. Set `SUPABASE_BIN` if the CLI is outside PATH. Use `supabase stop` when finished.
 - `npm run test:device` uses an empty, disposable Android emulator named LedgerQA on port 5588. It installs the signed APK and a separate test-only instrumentation APK. Run it on a clean test vault. It creates synthetic records.
 - Use **Backup & restore** regularly. A backup includes the selected vault's complete history, checks, contacts, allocations and receipt images. It omits login secrets, device settings, recovery snapshots and signing keys. Restoring requires an empty vault. Do a restore drill on a spare test profile. Never uninstall a local-only app without a verified backup.
