@@ -1,4 +1,13 @@
-# Ledger 1.1.0 verification
+# Ledger 1.2.0 verification
+
+- Installed the signed 1.2.0 update (version code 6) over 1.1.0 on a disconnected Android 12 ARM64 emulator. Verified the same application ID, signing certificate and backend configuration. The synthetic vault retained 1,120.70 ETB and the pre-existing manual verification difference. No production reads, writes or database migrations were required.
+- Alex owned 970.70 ETB. The new view placed 470.70 ETB in Cash and 350.00 ETB in Savings, with 150.00 ETB unassigned. After explicitly reserving Sam’s 150.00 ETB in Savings, that account showed Alex’s 350.00 ETB and Sam’s 150.00 ETB against its 500.00 ETB book balance.
+- Added another account at the same bank and a mobile wallet in the test vault. After restarting offline, Alex’s 3,016.05 ETB consisted of 1,820.00 ETB in Everyday, 620.70 ETB in Cash, 350.00 ETB in Savings and 225.35 ETB in Mobile. Checked the owner selector, account masks, row expansion, navigation to a specific allocation and amount hiding.
+- Type checking and 28 tests passed. The holdings suite exercises splits, charges to another owner, transfers, loans, repayments, reversals, reservations, gaps, negative balances, archived accounts and deterministic replay. An additional local calculation checked 12,500 synthetic deposits above JavaScript’s safe integer range across 125 owners and 100 bank accounts in both directions.
+- All three Android instrumentation stages passed on a fresh vault, including both holdings views, changing a reservation, exporting PDF and Excel statements and locking the app.
+- Verification used test data on an emulator and local tests. No physical handset or live cloud session was used for this update.
+
+## Ledger 1.1.0 verification
 
 - Installed the signed update (version code 5) over 1.0.3 on a disconnected Android 12 ARM64 emulator. Verified the signing certificate, project configuration and APK checksum. The existing synthetic encrypted vault reopened at 1,115.15 ETB. No production data was read or written and no migration was applied to the hosted project.
 - A payment recorded in 1.0.3 appeared under its contact with a masked account. Both **Send money** from the contact and the **Saved contact** selector in Send filled in the bank and account, including leading zeros. Switching to a contact with no saved details cleared both fields.

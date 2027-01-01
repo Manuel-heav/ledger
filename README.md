@@ -29,6 +29,22 @@ Ledger allows Android screenshots and screen recording from version 1.0.2. Use t
 7. Review each bank under **Reconciliation**. A manual check stores the actual amount and the expected book amount at that time. The displayed gap compares the last actual amount with the current book. Check again after new transactions. Separate bank differences may cancel in the overall total.
 8. Open any account, choose optional start and end dates, and share a PDF or Excel statement. The text filter narrows your screen. Exports include the entire selected period. Use Android's share sheet to choose a recipient.
 
+## Where each person’s money is held
+
+Open **Accounts → a person → Holdings by account**. You can also open an owner from the dashboard, or use a contact with a matching ownership account. The selector switches owners. Each row shows that person’s share in one bank account, wallet or cash location. Account nicknames and the last four digits distinguish accounts at the same bank. The list includes archived and zero-balance locations.
+
+Open **Banks & Wallets → a location → Holdings by owner** to see the same amounts from the other direction. The amounts follow the current books, including pending local entries. A manually verified balance or a recipient’s external bank details cannot change them.
+
+Tap a row for its breakdown.
+
+- **Reserved** shows the existing owner-specific fund allocation. It counts once, even if the same deposit appears in the transaction history.
+- **From transactions** follows the linked owner and location on deposits, withdrawals, split payments, corrections and fees. Reversals cancel the original links. Transfers carry only amounts identifiable from their source. For example, moving funds out of a bank holding only Alex’s money follows Alex to the destination. A loan or owner transfer can leave the location uncertain.
+- **From balances** shows the additional minimum implied by the other account balances. This calculation runs only when both books match and all balances are nonnegative. For example, if Alex owns 800 ETB and only 300 ETB is held outside Savings, at least 500 ETB must be in Savings.
+
+**Unassigned** is the remainder when the records do not determine a unique split. When this is positive, each row gives a minimum. A zero in that row means no amount can be placed there with certainty. The assigned rows and the remainder add up to the selected account’s balance. A negative balance appears as a deficit.
+
+Viewing holdings does not move or lock money. To explicitly reserve known funds, open a row and choose **Manage allocation**. This uses the existing allocation rules, which restrict spending until the reservation is reduced or released. The screen recalculates after changes without updating historical entries.
+
 ## Entering payments
 
 Version 1.0.3 keeps the active field in view as the Android keyboard opens. You can scroll to the next field or tap Save while typing.
@@ -110,7 +126,7 @@ The release keystore and its password are stored separately from source in `.loc
 
 ## Verification and maintenance
 
-- `npm test` runs the accounting, saved receiver, loan, reconciliation, sync, import, statement and PostgreSQL tests. PGlite executes all migrations using minimal Auth and Storage fixtures. See [verification notes](VERIFICATION.md) for hosted and Android test results.
+- `npm test` runs the accounting, holdings, saved receiver, loan, reconciliation, sync, import, statement and PostgreSQL tests. PGlite executes all migrations using minimal Auth and Storage fixtures. See [verification notes](VERIFICATION.md) for hosted and Android test results.
 - With Docker and Supabase CLI 3.8, run `supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor` then `npm run test:local`. This separate integration test creates disposable local users and verifies live Auth, RPC, RLS and private object access. Set `SUPABASE_BIN` if the CLI is outside PATH. Use `supabase stop` when finished.
 - `npm run test:device` uses an empty, disposable Android emulator named LedgerQA on port 5588. It installs the signed APK and a separate test-only instrumentation APK. Run it on a clean test vault. It creates synthetic records.
 - Use **Backup & restore** regularly. A backup includes the selected vault's complete history, checks, contacts, allocations and receipt images. It omits login secrets, device settings, recovery snapshots and signing keys. Restoring requires an empty vault. Do a restore drill on a spare test profile. Never uninstall a local-only app without a verified backup.
