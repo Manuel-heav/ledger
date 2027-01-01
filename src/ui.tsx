@@ -20,9 +20,18 @@ import {
   Wallet,
   X,
 } from 'lucide-react-native'
-import React, { createContext, ReactNode, useContext, useState } from 'react'
+import React, {
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -374,6 +383,79 @@ export function Menu({
     </Tap>
   )
 }
+// Track focus within this form only. Recheck after the keyboard resizes the
+// viewport, and when moving between fields with the keyboard already open.
+const FocusField = createContext<(field: TextInput) => void>(() => {})
+export function FormScroll({ children, ...props }: React.ComponentProps<typeof ScrollView>) {
+  const scroll = useRef<ScrollView>(null)
+  const active = useRef<TextInput | null>(null)
+  const offset = useRef(0)
+  const frame = useRef<number | undefined>(undefined)
+  const reveal = useCallback(() => {
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => {
+      const field = active.current
+      const view = scroll.current?.getNativeScrollRef()
+      if (!field?.isFocused() || !view) return
+      view.measureInWindow((_, top, _width, height) => {
+        field.measureInWindow((_x, y, _w, h) => {
+          if (!field.isFocused() || !height || !h) return
+          const bottom = Math.min(top + height, Keyboard.metrics()?.screenY ?? Infinity)
+          const below = y + h + 20 - bottom
+          const above = y - 28 - top
+          const delta = below > 0 ? below : Math.min(0, above)
+          if (Math.abs(delta) > 1)
+            scroll.current?.scrollTo({ y: Math.max(0, offset.current + delta), animated: true })
+        })
+      })
+    })
+  }, [])
+  useEffect(() => {
+    const opened = Keyboard.addListener('keyboardDidShow', reveal)
+    return () => {
+      opened.remove()
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+    }
+  }, [reveal])
+  const focus = useCallback(
+    (field: TextInput) => {
+      active.current = field
+      reveal()
+    },
+    [reveal],
+  )
+  return (
+    <FocusField.Provider value={focus}>
+      <ScrollView
+        {...props}
+        ref={scroll}
+        onLayout={reveal}
+        onScroll={(e) => {
+          offset.current = e.nativeEvent.contentOffset.y
+        }}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="none"
+      >
+        {children}
+      </ScrollView>
+    </FocusField.Provider>
+  )
+}
+function FormInput(props: TextInputProps) {
+  const ref = useRef<TextInput>(null)
+  const focus = useContext(FocusField)
+  return (
+    <TextInput
+      {...props}
+      ref={ref}
+      onFocus={(e) => {
+        if (ref.current) focus(ref.current)
+        props.onFocus?.(e)
+      }}
+    />
+  )
+}
 export function Field({ label, style, ...p }: TextInputProps & { label?: string }) {
   const { c } = useLedger()
   return (
@@ -383,7 +465,7 @@ export function Field({ label, style, ...p }: TextInputProps & { label?: string 
           {label}
         </T>
       )}
-      <TextInput
+      <FormInput
         placeholderTextColor={c.sub}
         selectionColor={c.accent}
         {...p}
@@ -427,7 +509,7 @@ export function SearchBar({
       }}
     >
       <Search size={19} color={c.sub} />
-      <TextInput
+      <FormInput
         autoFocus={focus}
         placeholder="Name, description or amount"
         placeholderTextColor={c.sub}
@@ -489,7 +571,10 @@ export function Select({
         </Row>
       </Tap>
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => show(false)}>
-        <View style={{ flex: 1, backgroundColor: '#00191269', justifyContent: 'flex-end' }}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          style={{ flex: 1, backgroundColor: '#00191269', justifyContent: 'flex-end' }}
+        >
           <Pressable style={{ flex: 1 }} onPress={() => show(false)} />
           <View
             style={{
@@ -508,7 +593,11 @@ export function Select({
               </T>
               <Circle icon={X} onPress={() => show(false)} label="Close" />
             </Row>
-            {items.length > 7 && <SearchBar value={q} set={find} />}
+            {items.length > 7 && (
+              <FocusField.Provider value={() => {}}>
+                <SearchBar value={q} set={find} />
+              </FocusField.Provider>
+            )}
             <ScrollView keyboardShouldPersistTaps="handled">
               {!items.length && <T muted>Create an account first.</T>}
               {items
@@ -533,7 +622,7 @@ export function Select({
                 ))}
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   )
@@ -829,6 +918,38 @@ function Nav({ tab }: { tab: string }) {
     </Row>
   )
 }
+// Android can either resize the window or draw the IME over it. Reserve only
+// the actual overlap and clear it unconditionally on hide, including when a
+// different screen owned the keyboard. Hide coordinates can still report an inset.
+export function KeyboardFrame({ children }: { children: ReactNode }) {
+  const [bottom, setBottom] = useState(0)
+  const [keyboard, setKeyboard] = useState(() => Keyboard.metrics()?.screenY)
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const show = Keyboard.addListener('keyboardDidShow', ({ endCoordinates }) =>
+      setKeyboard(endCoordinates.screenY),
+    )
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(undefined))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+  if (Platform.OS !== 'android')
+    return (
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        {children}
+      </KeyboardAvoidingView>
+    )
+  return (
+    <View
+      style={{ flex: 1, paddingBottom: keyboard === undefined ? 0 : Math.max(0, bottom - keyboard) }}
+      onLayout={({ nativeEvent: { layout } }) => setBottom(layout.y + layout.height)}
+    >
+      {children}
+    </View>
+  )
+}
 export function Screen({
   title,
   tab,
@@ -848,7 +969,7 @@ export function Screen({
       style={{ flex: 1, backgroundColor: c.bg }}
       edges={tab ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}
     >
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardFrame>
         <View style={{ width: '100%', maxWidth: 720, alignSelf: 'center', flex: 1 }}>
           <View style={{ paddingHorizontal: 19, paddingVertical: 14 }}>
             {custom ?? (
@@ -861,16 +982,15 @@ export function Screen({
               </Row>
             )}
           </View>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+          <FormScroll
+            style={{ flex: 1 }}
             contentContainerStyle={{ gap: 15, paddingHorizontal: 19, paddingTop: 3, paddingBottom: 40 }}
           >
             {children}
-          </ScrollView>
+          </FormScroll>
         </View>
         {tab && <Nav tab={tab} />}
-      </KeyboardAvoidingView>
+      </KeyboardFrame>
     </SafeAreaView>
   )
 }

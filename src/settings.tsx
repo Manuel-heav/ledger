@@ -19,7 +19,7 @@ import {
   Wallet,
 } from 'lucide-react-native'
 import React, { useState } from 'react'
-import { Alert, Image, Modal, ScrollView } from 'react-native'
+import { Alert, Image, Modal, KeyboardAvoidingView } from 'react-native'
 import { ensure, format, labels } from './book'
 import { readFile, shareBackup } from './files'
 import {
@@ -28,6 +28,7 @@ import {
   Btn,
   Chips,
   Field,
+  FormScroll,
   go,
   Head,
   Menu,
@@ -70,54 +71,54 @@ export function LockScreen({ unlock }: { unlock: () => void }) {
     [pin, P] = useState('')
   return (
     <Modal visible animationType="fade" onRequestClose={() => {}}>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: c.bg }}
-        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 32, gap: 20 }}
-      >
-        <Image
-          source={require('../assets/icon.png')}
-          style={{ width: 62, height: 62, borderRadius: 18 }}
-        />
-        <T weight={800} size={30}>
-          Unlock Ledger
-        </T>
-        <Field
-          value={pin}
-          onChangeText={P}
-          secureTextEntry
-          autoComplete="off"
-          keyboardType="number-pad"
-          placeholder="Enter PIN"
-          maxLength={12}
-        />
-        <Btn
-          title="Unlock"
-          icon={Lock}
-          onPress={() =>
-            attempt(async () => {
-              try {
-                await check(pin)
-                unlock()
-              } finally {
-                P('')
-              }
-            })
-          }
-        />
-        {get('bio') === '1' && (
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
+        <FormScroll
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 32, gap: 20 }}
+        >
+          <Image
+            source={require('../assets/icon.png')}
+            style={{ width: 62, height: 62, borderRadius: 18 }}
+          />
+          <T weight={800} size={30}>
+            Unlock Ledger
+          </T>
+          <Field
+            value={pin}
+            onChangeText={P}
+            secureTextEntry
+            autoComplete="off"
+            keyboardType="number-pad"
+            placeholder="Enter PIN"
+            maxLength={12}
+          />
           <Btn
-            title="Use biometrics"
-            icon={Fingerprint}
-            soft
+            title="Unlock"
+            icon={Lock}
             onPress={() =>
               attempt(async () => {
-                if (await biometric()) unlock()
+                try {
+                  await check(pin)
+                  unlock()
+                } finally {
+                  P('')
+                }
               })
             }
           />
-        )}
-      </ScrollView>
+          {get('bio') === '1' && (
+            <Btn
+              title="Use biometrics"
+              icon={Fingerprint}
+              soft
+              onPress={() =>
+                attempt(async () => {
+                  if (await biometric()) unlock()
+                })
+              }
+            />
+          )}
+        </FormScroll>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }
