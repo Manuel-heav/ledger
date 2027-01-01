@@ -59,6 +59,19 @@ test('PostgreSQL migration • isolated reads, protected writes, atomic replay &
     await rpc(batch([inverse(id(), transfer, 'wrong')]), 2)
     assert.equal((await db.query<{ n: string }>('select sum(debit) as n from postings')).rows[0].n, '0')
     assert.equal((await db.query('select * from journals')).rows.length, 3)
+    const sent = journal(id(), 'withdrawal', [leg(o, -50n), leg(s, -50n)], {
+      receiverBank: 'Example bank',
+      receiverAccount: '00000132',
+    })
+    const payment = batch([sent])
+    await rpc(payment, 3)
+    await rpc(payment, 3)
+    assert.deepEqual((await db.query('select body from journals where id=$1', [sent.id])).rows, [
+      { body: sent },
+    ])
+    assert.deepEqual((await db.query('select body from ledger_batches where revision=4')).rows, [
+      { body: payment },
+    ])
     await assert.rejects(db.exec('delete from postings'), /permission denied/)
     await db.exec(`insert into storage.objects values('receipts','${alice}/a.jpg')`)
     await auth(bob)

@@ -27,6 +27,8 @@ import {
   journal,
   Kind,
   labels,
+  maskedAccount,
+  receiverDetails,
   leg,
   Leg,
   parse,
@@ -56,6 +58,26 @@ import {
   useLedger,
 } from './ui'
 import { get, uid } from './vault'
+function ReceiverInfo({ entry }: { entry: import('./book').Entry }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <Box>
+      <T muted>Receiver details</T>
+      {!!entry.receiverBank && <T>{entry.receiverBank}</T>}
+      {!!entry.receiverAccount && (
+        <Row>
+          <T flex>{visible ? entry.receiverAccount : maskedAccount(entry.receiverAccount)}</T>
+          <Btn
+            soft
+            small
+            title={visible ? 'Hide account' : 'Show account'}
+            onPress={() => setVisible(!visible)}
+          />
+        </Row>
+      )}
+    </Box>
+  )
+}
 export const standard = ['Commercial Bank of Ethiopia', 'Other bank', 'Telebirr', 'Cash', 'CPO']
 export function TransactionForm() {
   const p = params(),
@@ -88,6 +110,8 @@ export function TransactionForm() {
     [fs, FS] = useState(first(extra, 'storage') || '')
   const [note, N] = useState(edit?.note ?? p.note ?? ''),
     [party, Y] = useState(edit?.party ?? ''),
+    [receiverBank, setReceiverBank] = useState(edit?.receiverBank ?? ''),
+    [receiverAccount, setReceiverAccount] = useState(edit?.receiverAccount ?? ''),
     [contact, C] = useState(edit?.contact ?? ''),
     [method, M] = useState(edit?.method ?? ''),
     [ref, R] = useState(edit?.ref ?? '')
@@ -184,6 +208,7 @@ export function TransactionForm() {
     const entry = journal(uid(), kind, legs, {
       at: at.toISOString(),
       party: party.trim(),
+      ...receiverDetails(kind, receiverBank, receiverAccount),
       note: note.trim(),
       method,
       contact: linked || undefined,
@@ -358,6 +383,28 @@ export function TransactionForm() {
           }}
         />
       )}
+      {kind === 'withdrawal' && (
+        <>
+          <Field
+            label="Receiver bank · Optional"
+            placeholder="Bank or wallet name"
+            value={receiverBank}
+            autoCapitalize="words"
+            maxLength={120}
+            onChangeText={setReceiverBank}
+          />
+          <Field
+            label="Receiver account · Optional"
+            placeholder="Account number or IBAN"
+            value={receiverAccount}
+            autoCorrect={false}
+            autoCapitalize="none"
+            autoComplete="off"
+            maxLength={80}
+            onChangeText={setReceiverAccount}
+          />
+        </>
+      )}
       {kind === 'adjustment' && <Field label="Reason for correction" value={note} onChangeText={N} />}
       <Tap onPress={() => E(!expanded)}>
         <Row style={{ paddingVertical: 6 }}>
@@ -502,6 +549,7 @@ export function EntryDetail() {
           {id}
         </T>
       </Box>
+      {(e.receiverBank || e.receiverAccount) && <ReceiverInfo entry={e} />}
       {photo && (
         <Image
           source={{ uri: 'data:image/jpeg;base64,' + photo }}

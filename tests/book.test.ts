@@ -15,6 +15,7 @@ import {
   journal,
   leg,
   matches,
+  receiverDetails,
   opening,
   parse,
   reconcile,
@@ -133,6 +134,36 @@ test('split payment plus fee charged to a different owner, edit, reverse, audit'
   assert.throws(() => append(b, batch({ ...inverse(uid(), corrected, 'forged'), legs: income.legs })))
   b = append(b, batch(inverse(uid(), corrected, 'Cancelled')))
   assert.equal(total(b, 'owner'), 100000n)
+})
+test('receiver details are optional send metadata and remain separate from ownership and storage', () => {
+  const legacy = JSON.stringify([setup, start])
+  const details = receiverDetails('withdrawal', '  Demo Bank ', ' 00123-45678 ')
+  assert.deepEqual(details, { receiverBank: 'Demo Bank', receiverAccount: '00123-45678' })
+  assert.deepEqual(receiverDetails('deposit', 'Bank', '123'), {})
+  assert.deepEqual(receiverDetails('banks', 'Bank', '123'), {})
+  assert.deepEqual(receiverDetails('withdrawal', ' ', '  '), {})
+  assert.deepEqual(receiverDetails('withdrawal', 'Bank', ''), { receiverBank: 'Bank' })
+  assert.deepEqual(receiverDetails('withdrawal', '', '0001'), { receiverAccount: '0001' })
+  const send = { ...entry(-1000n), ...details }
+  const b = replay([...JSON.parse(legacy), JSON.parse(JSON.stringify(batch(send)))])
+  assert.equal(b.accounts.size, 4)
+  assert.equal(balance(b, a.id), 99000n)
+  assert.equal(balance(b, s.id), 99000n)
+  assert.equal(b.index.get(send.id)?.receiverAccount, '00123-45678')
+  assert.ok(matches(b, send, 'demo bank') && matches(b, send, '00123'))
+  const statement = statementGrid(b, s, '', '')
+  assert.match(html(statement), /Demo Bank · •••• 5678/)
+  assert.ok(!html(statement).includes('00123-45678'))
+  const revised = {
+    ...entry(-1000n),
+    ...receiverDetails('withdrawal', 'Second', '00'),
+    replaces: send.id,
+  }
+  const edited = append(b, batch(inverse(uid(), send, 'Correct recipient'), revised))
+  assert.equal(edited.index.get(send.id)?.receiverAccount, '00123-45678')
+  assert.equal(edited.index.get(revised.id)?.receiverAccount, '00')
+  assert.equal(balance(edited, s.id), 99000n)
+  assert.equal(JSON.stringify([setup, start]), legacy)
 })
 test('failed compound commits leave every balance, id and journal unchanged', () => {
   const b = replay([setup, start])

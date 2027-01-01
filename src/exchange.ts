@@ -8,6 +8,7 @@ import {
   ensure,
   format,
   labels,
+  maskedAccount,
   parse,
   report,
   validDate,
@@ -147,7 +148,9 @@ export function statementGrid(b: Book, a: Account, from: string, to: string) {
       labels[e.kind],
       describe(b, e, 'owner'),
       describe(b, e, 'storage'),
-      e.party,
+      [e.party, e.receiverBank, e.receiverAccount && maskedAccount(e.receiverAccount)]
+        .filter(Boolean)
+        .join(' · '),
       e.note,
       e.method,
       e.ref,

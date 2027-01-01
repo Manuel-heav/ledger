@@ -40,6 +40,9 @@ export interface Entry {
   legs: Leg[]
   note: string
   party: string
+  // External destination details belong to the payment, never to a storage account.
+  receiverBank?: string
+  receiverAccount?: string
   contact?: string
   method: string
   ref: string
@@ -135,6 +138,17 @@ export function journal(id: string, kind: Kind, legs: Leg[], fields: Partial<Ent
     legs,
   }
 }
+export function receiverDetails(kind: Kind, bank: string, account: string) {
+  if (kind !== 'withdrawal') return {}
+  return {
+    ...(bank.trim() && { receiverBank: bank.trim() }),
+    ...(account.trim() && { receiverAccount: account.trim() }),
+  }
+}
+export function maskedAccount(account: string) {
+  const compact = account.replace(/[\s-]/g, '')
+  return compact.length > 4 ? '•••• ' + compact.slice(-4) : '••••'
+}
 export function opening(id: string, a: Account, value: bigint) {
   return journal(id, 'opening', [leg(a.id, value), leg(clearing, a.side === 'owner' ? value : -value)])
 }
@@ -166,6 +180,9 @@ const canonical = (s: string) => typeof s === 'string' && /^(0|-?[1-9]\d*)$/.tes
 function post(b: Book, e: Entry) {
   ensure(
     [e.note, e.party, e.method, e.ref].every((v) => typeof v === 'string') &&
+      [e.receiverBank, e.receiverAccount].every(
+        (v) => v === undefined || (e.kind === 'withdrawal' && typeof v === 'string'),
+      ) &&
       typeof e.at === 'string' &&
       new Date(e.at).toISOString() === e.at,
     'Invalid transaction metadata',
@@ -464,6 +481,8 @@ export function matches(b: Book, e: Entry, q: string) {
       e.note,
       e.ref,
       e.party,
+      e.receiverBank ?? '',
+      e.receiverAccount ?? '',
       e.method,
       ...e.legs.flatMap((l) => [b.accounts.get(l.id)?.name ?? '', format(l.delta, false)]),
     ].some((v) => v.toLowerCase().includes(term))
