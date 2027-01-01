@@ -38,12 +38,24 @@ Open **Banks & Wallets → a location → Holdings by owner** to see the same am
 Tap a row for its breakdown.
 
 - **Reserved** shows the existing owner-specific fund allocation. It counts once, even if the same deposit appears in the transaction history.
-- **From transactions** follows the linked owner and location on deposits, withdrawals, split payments, corrections and fees. Reversals cancel the original links. Transfers carry only amounts identifiable from their source. For example, moving funds out of a bank holding only Alex’s money follows Alex to the destination. A loan or owner transfer can leave the location uncertain.
+- **From transactions** follows the linked owner and location on deposits, withdrawals, split payments, corrections and fees. Reversals cancel the original links. Transfers with a selection track the specified owner or location. Pooled transfers carry only amounts identifiable from their source. For example, moving funds out of a bank holding only Alex’s money follows Alex to the destination. A loan or owner transfer can leave the location uncertain.
 - **From balances** shows the additional minimum implied by the other account balances. This calculation runs only when both books match and all balances are nonnegative. For example, if Alex owns 800 ETB and only 300 ETB is held outside Savings, at least 500 ETB must be in Savings.
 
 **Unassigned** is the remainder when the records do not determine a unique split. When this is positive, each row gives a minimum. A zero in that row means no amount can be placed there with certainty. The assigned rows and the remainder add up to the selected account’s balance. A negative balance appears as a deficit.
 
 Viewing holdings does not move or lock money. To explicitly reserve known funds, open a row and choose **Manage allocation**. This uses the existing allocation rules, which restrict spending until the reservation is reduced or released. The screen recalculates after changes without updating historical entries.
+
+## Choosing whose money moves and where it stays
+
+- **Transfer → Bank transfer → Whose money?** Select the owner. Moving 120 ETB of Alex’s funds from Cash to Savings moves exactly that share between locations. Alex’s total ownership stays the same.
+- **Transfer → Owner transfer → Bank, wallet or cash** Select where the money stays. Transferring 70 ETB from Alex to Sam in Savings reduces Alex’s share there by 70 ETB and increases Sam’s by the same amount. The Savings book balance stays the same.
+- **Loans → New loan** Select where the lender’s money is held. **Record repayment** suggests the original location if it is still active. You can select a different location for each repayment. The selected location is recorded with that transaction.
+
+Keep **Pooled** when no owner or location is known. This preserves the earlier transfer rules. Previous transfers are never assigned a new owner or location by the update. Use **Edit transaction** with a reason to correct a regular transfer. Loans and repayments retain their reversal workflow.
+
+**Available here** excludes reservations. If an amount is marked **Up to**, it includes unassigned funds that could belong to this owner at this location. Selecting the pair confirms the amount used from that pool. Funds linked to other people or locations cannot be used for the selected transfer. Use **Manage allocation** to review reserved money. Fees are separate and initially use the selected owner and source location. You can change the fee accounts under **Details, fees & receipt**.
+
+The choice is kept with the journal entry, including in backups and sync. Transaction details, search and the owner and storage columns of statements show the selection. Install 1.3.0 on every device for consistent holdings. Earlier versions ignore these optional choices.
 
 ## Entering payments
 
@@ -67,7 +79,7 @@ You can also add a contact and receiver details under **Settings → Contacts**.
 
 For example, if Alex lends Sam 500 ETB and Sam repays 125.25 ETB, the loan shows 374.75 ETB outstanding. This is principal only. The loan records a change to funds you manage inside Ledger. It does not send money through a bank, calculate interest or convert old transfers into loans.
 
-Install 1.1.0 over the existing app on all devices before using loans. Keep the app installed to preserve the encrypted vault and pending changes. Older versions display these postings as ordinary owner transfers. The update uses the existing journal format and requires no data migration.
+Install the current release over the existing app on all devices before using loans. Keep the app installed to preserve the encrypted vault and pending changes. Older versions display these postings as ordinary owner transfers. The update uses the existing journal format and requires no data migration.
 
 ## Accounting rules
 

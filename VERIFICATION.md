@@ -1,4 +1,13 @@
-# Ledger 1.2.0 verification
+# Ledger 1.3.0 verification
+
+- Installed the signed release over 1.2.0 on an offline Android 12 ARM64 emulator. Confirmed the same package ID, signing certificate and project configuration. No live database access, migrations or historical rewrites were needed.
+- With synthetic records, moved 120 ETB of Alex’s money from Cash to Savings. Alex retained 970.70 ETB, now split between 500.70 ETB in Cash and 470 ETB in Savings. A 70 ETB transfer from Alex to Sam in Savings brought Sam’s share to 220 ETB, including a pre-existing reservation of 150 ETB. The reservation stayed in place.
+- Lent 100 ETB from Alex to Sam in Cash. The repayment form suggested Cash. Selected Savings instead and repaid 50 ETB. The outstanding balance was 50 ETB. After an offline restart, Sam held 100 ETB in Cash and 170 ETB in Savings.
+- Type checking and 34 automated tests passed. The suite covers location and owner selection, reservations before and after transfers, fees, pooled funds, invalid selections, overdraw protection, corrections, reversal, replay and conflicts between offline writers. The local PostgreSQL test confirmed that the existing batch function preserves both selections through an idempotent retry.
+- All three Android instrumentation stages passed on a fresh test vault. The suite selected Alex for a bank transfer, Savings for an owner transfer, Cash for a loan and Savings then Cash for two repayments. It also checked reservations, exports and the PIN flow. A separate local calculation compared 1,000 mixed transfers across seven owners and eight locations against an independent table of expected amounts.
+- Testing used local data and an emulator. No physical phone or live Supabase account was used for this update.
+
+## Ledger 1.2.0 verification
 
 - Installed the signed 1.2.0 update (version code 6) over 1.1.0 on a disconnected Android 12 ARM64 emulator. Verified the same application ID, signing certificate and backend configuration. The synthetic vault retained 1,120.70 ETB and the pre-existing manual verification difference. No production reads, writes or database migrations were required.
 - Alex owned 970.70 ETB. The new view placed 470.70 ETB in Cash and 350.00 ETB in Savings, with 150.00 ETB unassigned. After explicitly reserving Sam’s 150.00 ETB in Savings, that account showed Alex’s 350.00 ETB and Sam’s 150.00 ETB against its 500.00 ETB book balance.
