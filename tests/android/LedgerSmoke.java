@@ -72,7 +72,9 @@ public final class LedgerSmoke extends Instrumentation {
         for (int retry = 0; retry < 40; retry++) {
             refresh();
             for (AccessibilityNodeInfo n : nodes)
-                if (label(n).trim().equals(term)) return n;
+                if (label(n).trim().equalsIgnoreCase(term) && n.isClickable()) return n;
+            for (AccessibilityNodeInfo n : nodes)
+                if (label(n).trim().equalsIgnoreCase(term)) return n;
             for (AccessibilityNodeInfo n : nodes)
                 if (label(n).contains(term)) return n;
             SystemClock.sleep(220);
@@ -139,6 +141,42 @@ public final class LedgerSmoke extends Instrumentation {
             find("Total funds held");
             if (reports) {
                 find("1,120.70");
+                tap("Send");
+                scroll();
+                tap("Enter a name");
+                tap("Sam");
+                find("Example Bank");
+                find("001234567");
+                tap("Back");
+                tap("Loans");
+                tap("New loan");
+                tap("Choose lender");
+                tap("Alex");
+                tap("Choose borrower");
+                tap("Sam");
+                fillLabel("0.00", "500");
+                scroll();
+                tap("Record loan");
+                tap("Confirm");
+                tap("Alex → Sam");
+                tap("Record repayment");
+                fillLabel("0.00", "125.25");
+                scroll();
+                tap("Record repayment");
+                tap("Confirm");
+                find("374.75");
+                tap("Record repayment");
+                tap("Use remaining amount");
+                scroll();
+                tap("Record repayment");
+                tap("Confirm");
+                find("Paid");
+                find("0.00 ETB");
+                tap("Back");
+                tap("Back");
+                find("1,120.70");
+                find("970.70");
+                find("150.00");
                 tap("Alex");
                 find("Current ownership");
                 export("Share Excel", ".xlsx", "PK");
@@ -220,6 +258,7 @@ public final class LedgerSmoke extends Instrumentation {
             find("New transaction");
             fill(0, "200.05");
             scroll();
+            fillLabel("Name or organization", "Sam");
             fillLabel("Bank or wallet name", "Example Bank");
             fillLabel("Account number or IBAN", "001234567");
             tap("Save transaction");
