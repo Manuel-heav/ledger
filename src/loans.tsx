@@ -43,6 +43,7 @@ import {
   useLedger,
 } from './ui'
 import { uid } from './vault'
+import { TransferHolding } from './TransferHolding'
 
 type Scope = { contact?: string; owner?: string }
 export function LoanLink({ contact, owner }: Scope) {
@@ -95,6 +96,7 @@ export function Loans() {
     if (view === 'Overdue' && loanStatus(b, l) !== 'Overdue') return false
     return [
       loanTitle(b, l),
+      b.accounts.get(b.index.get(l.id)?.transferStorage ?? '')?.name,
       b.index.get(l.id)?.note,
       b.accounts.get(l.lender)?.name,
       b.accounts.get(l.borrower)?.name,
@@ -190,6 +192,7 @@ export function LoanDetail() {
         <T>Loan unavailable.</T>
       </Screen>
     )
+  const location = b.accounts.get(b.index.get(l.id)?.transferStorage ?? '')
   const amount = remaining(b, l),
     cancelled = b.reversed.has(id)
   return (
@@ -204,6 +207,7 @@ export function LoanDetail() {
         <T muted size={12}>
           Lender → Borrower · {l.date}
         </T>
+        {location && <T weight={700}>Loan issued in {location.name}</T>}
         <AmountLine title="Principal" amount={l.principal} />
         <AmountLine title="Repaid" amount={l.paid} />
         {!cancelled && (
@@ -324,6 +328,8 @@ export function LoanForm() {
     )?.id ?? ''
   const [from, F] = useState<Choice>({ id: p.borrow ? '' : initial }),
     [to, Z] = useState<Choice>({ id: p.borrow ? initial : '' })
+  const original = loan && b.accounts.get(b.index.get(loan.id)?.transferStorage ?? '')
+  const [location, setLocation] = useState(original && !original.archived ? original.id : '')
   const [value, V] = useState(''),
     [date, D] = useState(() => day(new Date())),
     [due, U] = useState(''),
@@ -342,7 +348,7 @@ export function LoanForm() {
     )
   function submit() {
     if (busy.current) return
-    const terms = { amount: parse(value), date, note, due }
+    const terms = { amount: parse(value), date, note, due, storage: location }
     ensure(source && target, 'Choose a lender, borrower and both ownership accounts')
     ensure(!source.archived && !target.archived, 'Restore the archived ownership account first')
     ensure(loan || (lender && borrower), 'Choose both people')
@@ -357,6 +363,7 @@ export function LoanForm() {
         target.name +
         ' · ' +
         amount +
+        (location ? '\nHeld in ' + b.accounts.get(location)?.name : '\nPooled funds') +
         '\nOnly ownership changes. No bank or wallet balance will change.',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -384,7 +391,16 @@ export function LoanForm() {
         </Box>
       ) : (
         <>
-          <Participant label="Lender" choice={from} set={F} choices={choices} owners={owners} />
+          <Participant
+            label="Lender"
+            choice={from}
+            set={(x) => {
+              F(x)
+              setLocation('')
+            }}
+            choices={choices}
+            owners={owners}
+          />
           <Row>
             <T flex muted size={13}>
               The lender provides the funds.
@@ -396,6 +412,7 @@ export function LoanForm() {
               onPress={() => {
                 F(to)
                 Z(from)
+                setLocation('')
               }}
             />
           </Row>
@@ -421,6 +438,7 @@ export function LoanForm() {
         placeholder="0.00"
       />
       {loan && <Btn small soft title="Use remaining amount" onPress={() => V(format(left, false))} />}
+      <TransferHolding source={source?.id ?? ''} selected={location} set={setLocation} amount={value} />
       <Btn
         soft
         icon={Calendar}

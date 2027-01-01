@@ -28,6 +28,7 @@ import {
   Kind,
   Destination,
   entryLabel,
+  holdingAccount,
   loanId,
   maskedAccount,
   receiverDetails,
@@ -61,6 +62,7 @@ import {
 } from './ui'
 import { get, uid } from './vault'
 import { byName, belongsTo, destinations, destinationLabel, loansFor, people } from './people'
+import { TransferHolding } from './TransferHolding'
 import { HoldingsLink } from './HoldingsView'
 import { LoanLink } from './loans'
 function ReceiverFields({
@@ -139,6 +141,7 @@ export function TransactionForm() {
   const [o, O] = useState(first(existing, 'owner') || p.owner || os[0]?.id || ''),
     [s, S] = useState(first(existing, 'storage') || p.storage || defaultBank)
   const [to, Z] = useState(edit && (kind === 'banks' || kind === 'owners') ? existing[1].id : '')
+  const [fixed, setFixed] = useState(edit?.transferOwner ?? edit?.transferStorage ?? '')
   const [parts, P] = useState(
     existing
       .filter((l) => b.accounts.get(l.id)?.side === 'storage')
@@ -177,6 +180,8 @@ export function TransactionForm() {
     storage = s || defaultBank || (quickCash ? cashID : ''),
     source = isOwner ? owner : storage,
     targetOptions = (isOwner ? os : ss).filter((a) => a.id !== source)
+  const feeOwner = fo || (kind === 'banks' && fixed) || owner
+  const feeStorage = fs || (kind === 'owners' && fixed) || storage
   const categories: Kind[] = ['deposit', 'withdrawal', 'owners', 'banks', 'fee', 'adjustment']
   const titles = ['Receive', 'Send', 'Owner transfer', 'Bank transfer', 'Fee', 'Correct']
   const selected = b.contacts.find((item) => item.id === contact)
@@ -260,8 +265,8 @@ export function TransactionForm() {
     }
     if (fee) {
       const f = parse(fee)
-      ensure(f > 0n && !!(fo || owner) && !!(fs || storage), 'Choose where to charge the positive fee')
-      legs.push(leg(fo || owner, -f, true), leg(fs || storage, -f, true))
+      ensure(f > 0n && !!feeOwner && !!feeStorage, 'Choose where to charge the positive fee')
+      legs.push(leg(feeOwner, -f, true), leg(feeStorage, -f, true))
     }
     const changes: Change[] = []
     if (quickCash)
@@ -292,6 +297,8 @@ export function TransactionForm() {
       at: at.toISOString(),
       party: party.trim(),
       ...receiverDetails(kind, receiverBank, receiverAccount),
+      ...(kind === 'banks' && fixed ? { transferOwner: fixed } : {}),
+      ...(kind === 'owners' && fixed ? { transferStorage: fixed } : {}),
       ...(kind === 'withdrawal' && linked && !remember ? { rememberReceiver: false } : {}),
       note: note.trim(),
       method,
@@ -312,6 +319,8 @@ export function TransactionForm() {
         !b.reversed.has(e.id) &&
         e.id !== edit?.id &&
         e.kind === kind &&
+        e.transferOwner === entry.transferOwner &&
+        e.transferStorage === entry.transferStorage &&
         day(e.at) === day(entry.at) &&
         JSON.stringify(e.legs) === JSON.stringify(legs) &&
         e.party.toLowerCase() === entry.party.toLowerCase(),
@@ -338,6 +347,8 @@ export function TransactionForm() {
         value={kind}
         items={categories.map((id, i) => ({ id, name: titles[i] }))}
         set={(k) => {
+          if (k === kind) return
+          setFixed('')
           K(k as Kind)
           P([])
           Z('')
@@ -367,7 +378,18 @@ export function TransactionForm() {
       {isOwner && (
         <>
           {!!os.length && (
-            <Select title={between ? 'From owner' : 'Owner'} items={os} value={owner} set={O} />
+            <Select
+              title={between ? 'From owner' : 'Owner'}
+              items={os}
+              value={owner}
+              set={(id) => {
+                if (id !== owner && between) {
+                  setFixed('')
+                  if (id === to) Z('')
+                }
+                O(id)
+              }}
+            />
           )}
           {(!os.length || (kind === 'owners' && os.length < 2)) && (
             <Btn title="Add owner" soft icon={Plus} onPress={() => go('account', { side: 'owner' })} />
@@ -389,7 +411,13 @@ export function TransactionForm() {
               title={between ? 'From storage' : kind === 'deposit' ? 'Deposit into' : 'Storage account'}
               items={ss}
               value={storage}
-              set={S}
+              set={(id) => {
+                if (id !== storage && between) {
+                  setFixed('')
+                  if (id === to) Z('')
+                }
+                S(id)
+              }}
             />
           )}
           {(!ss.length || (kind === 'banks' && ss.length < 2)) && (
@@ -405,6 +433,14 @@ export function TransactionForm() {
       {between && (
         <>
           <Select title={isOwner ? 'To owner' : 'To storage'} items={targetOptions} value={to} set={Z} />
+          <TransferHolding
+            bank={!isOwner}
+            source={source}
+            selected={fixed}
+            set={setFixed}
+            amount={amount}
+            edit={edit?.id}
+          />
           <T muted size={13}>
             {isOwner ? 'Only ownership changes.' : 'Only storage changes.'} Any additional fee is charged
             separately.
@@ -552,8 +588,8 @@ export function TransactionForm() {
           )}
           {!!fee && (
             <>
-              <Select title="Fee charged to owner" value={fo || owner} set={FO} items={os} />
-              <Select title="Fee taken from storage" value={fs || storage} set={FS} items={ss} />
+              <Select title="Fee charged to owner" value={feeOwner} set={FO} items={os} />
+              <Select title="Fee taken from storage" value={feeStorage} set={FS} items={ss} />
             </>
           )}
           <Btn
@@ -600,6 +636,7 @@ export function EntryDetail() {
     record = v.rows.find((r) => r.batch.changes.some((x) => x.type === 'entry' && x.id === id))
   const photo = e.receipt && v.photo(e.receipt)
   const loan = loanId(e.undo ? (b.index.get(e.undo) ?? e) : e)
+  const fixed = holdingAccount(b, e)
   const activeRepayments = e.loan?.type === 'issue' && !!b.loans.get(e.id)?.paid
   return (
     <Screen title={entryLabel(e)}>
@@ -608,6 +645,15 @@ export function EntryDetail() {
         <Btn small soft title="View contact" onPress={() => go('contacts', { contact: e.contact! })} />
       )}
       <T muted>{new Date(e.at).toLocaleString()}</T>
+      {fixed && (
+        <Box onPress={() => go('detail', { id: fixed.id })}>
+          <T muted>{fixed.side === 'owner' ? 'Money belongs to' : 'Money held in'}</T>
+          <T weight={800}>
+            {fixed.name}
+            {fixed.mask ? ' •• ' + fixed.mask : ''}
+          </T>
+        </Box>
+      )}
       {(['owner', 'storage', 'clearing'] as const).map((side) => {
         const legs = e.legs.filter((l) =>
           side === 'clearing' ? l.id === clearing : b.accounts.get(l.id)?.side === side,

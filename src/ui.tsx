@@ -525,7 +525,7 @@ export function SearchBar({
     </Row>
   )
 }
-export type Option = { id: string; name: string }
+export type Option = { id: string; name: string; selectedName?: string }
 export function Select({
   title,
   items,
@@ -565,7 +565,7 @@ export function Select({
           }}
         >
           <T flex lines={1} muted={!chosen}>
-            {chosen?.name ?? placeholder}
+            {chosen?.selectedName ?? chosen?.name ?? placeholder}
           </T>
           <ChevronDown color={c.sub} size={19} />
         </Row>
