@@ -1,3 +1,4 @@
+import { traceHoldings } from '../src/holdings'
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { randomUUID as id } from 'node:crypto'
@@ -78,6 +79,7 @@ test('PostgreSQL migration • isolated reads, protected writes, atomic replay &
       lenderContact = id(),
       borrowerContact = id()
     const loan = journal(id(), 'owners', [leg(o, -200n), leg(second, 200n)], {
+      transferStorage: s,
       loan: { type: 'issue', lenderContact, borrowerContact, date: '2026-02-01', due: '2026-02-11' },
     })
     const lending = batch([
@@ -95,17 +97,28 @@ test('PostgreSQL migration • isolated reads, protected writes, atomic replay &
     assert.deepEqual(await rpc(lending, 4), { rev: 5 })
     const repayment = batch([
       journal(id(), 'owners', [leg(second, -70n), leg(o, 70n)], {
+        transferStorage: s,
         loan: { type: 'repay', loanId: loan.id, date: '2026-02-05' },
       }),
     ])
     await assert.rejects(rpc(repayment, 4), /Stale/)
     assert.deepEqual(await rpc(repayment, 5), { rev: 6 })
     assert.deepEqual(await rpc(repayment, 5), { rev: 6 })
+    const moved = journal(id(), 'banks', [leg(s, -30n), leg(bank, 30n)], { transferOwner: second })
+    const transferBatch = batch([moved])
+    assert.deepEqual(await rpc(transferBatch, 6), { rev: 7 })
+    assert.deepEqual(await rpc(transferBatch, 6), { rev: 7 })
     const history = await db.query<{ body: Batch }>('select body from ledger_batches order by revision')
     const book = replay(history.rows.map((r) => r.body))
     assert.equal(remaining(book, book.loans.get(loan.id)!), 130n)
     assert.equal(book.contacts.find((c) => c.id === borrowerContact)?.receiverAccount, '0012')
-    assert.equal(balance(book, s), 450n)
+    const trace = traceHoldings(book)
+    assert.equal(book.index.get(moved.id)?.transferOwner, second)
+    assert.equal(book.index.get(loan.id)?.transferStorage, s)
+    assert.equal(trace.at(second, bank).amount, 30n)
+    assert.equal(trace.at(second, s).amount, 100n)
+    assert.equal(trace.at(o, s).amount, 320n)
+    assert.equal(balance(book, s), 420n)
     assert.equal(balance(book, o), 320n)
     assert.equal(balance(book, second), 130n)
     await assert.rejects(db.exec('delete from postings'), /permission denied/)

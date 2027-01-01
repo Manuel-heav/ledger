@@ -1,3 +1,6 @@
+import { sum, accounts, balance, total, key, reserved } from './balances'
+import { holdingTracker, checkTransfer } from './holdings'
+
 // All amounts on disk and over the wire are signed decimal strings of santim.
 // Normal balances are positive: assets are debit-normal, owners credit-normal.
 export type Side = 'owner' | 'storage'
@@ -58,6 +61,9 @@ export interface Entry extends Destination {
   party: string
   // A payment keeps its own snapshot even after later sends to this contact.
   rememberReceiver?: boolean
+  // Attribution is separate from postings. It never moves money on the other ledger.
+  transferOwner?: string
+  transferStorage?: string
   loan?: LoanEvent
   contact?: string
   method: string
@@ -86,6 +92,8 @@ export type Book = {
   reversed: Set<string>
   checks: Map<string, Check>
   allocations: Map<string, bigint>
+  // Derived during replay, never written back into the journal.
+  reservedAtCredit: Map<string, bigint>
   loans: Map<string, Loan>
   contacts: Listing[]
   methods: Listing[]
@@ -125,13 +133,7 @@ export const day = (d: Date | string) => {
   ].join('-')
 }
 export const validDate = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && day(s + 'T12:00:00') === s
-export const sum = (xs: bigint[]) => xs.reduce((x, y) => x + y, 0n)
-export const accounts = (b: Book, s: Side) => [...b.accounts.values()].filter((a) => a.side === s)
-export const balance = (b: Book, id: string) => b.balances.get(id) ?? 0n
-export const total = (b: Book, s: Side) => sum(accounts(b, s).map((a) => balance(b, a.id)))
-export const key = (o: string, s: string) => o + '/' + s
-export const reserved = (b: Book, id: string) =>
-  sum([...b.allocations].filter(([pair]) => pair.split('/').includes(id)).map(([, n]) => n))
+export { sum, accounts, balance, total, key, reserved } from './balances'
 export const change = (e: Entry, id: string) =>
   sum(e.legs.filter((l) => l.id === id).map((l) => BigInt(l.delta)))
 export const net = (b: Book, e: Entry, side: Side) =>
@@ -186,6 +188,7 @@ export function blank(): Book {
     reversed: new Set(),
     checks: new Map(),
     allocations: new Map(),
+    reservedAtCredit: new Map(),
     loans: new Map(),
     contacts: [],
     methods: [],
@@ -275,7 +278,7 @@ function postLoan(b: Book, e: Entry) {
       'The paying owner has insufficient unallocated funds',
     )
 }
-function post(b: Book, e: Entry) {
+function post(b: Book, e: Entry, tracker: ReturnType<typeof holdingTracker>) {
   ensure(
     [e.note, e.party, e.method, e.ref].every((v) => typeof v === 'string') &&
       (e.rememberReceiver === undefined ||
@@ -380,13 +383,21 @@ function post(b: Book, e: Entry) {
       b.refs.add(r)
     }
   }
+  if (e.transferOwner !== undefined || e.transferStorage !== undefined) {
+    checkTransfer(b, e, tracker)
+    const destination = e.transferOwner
+      ? key(e.transferOwner, all[1].id)
+      : key(all[1].id, e.transferStorage!)
+    const prior = b.allocations.get(destination)
+    if (prior) b.reservedAtCredit.set(e.id, prior)
+  }
   postLoan(b, e)
   for (const l of e.legs) b.balances.set(l.id, balance(b, l.id) + BigInt(l.delta))
   b.index.set(e.id, e)
   b.entries.push(e)
 }
 // Mutate a private draft only. The caller publishes the result after durable commit.
-function apply(b: Book, batch: Batch) {
+function apply(b: Book, batch: Batch, tracker = holdingTracker(b)) {
   ensure(
     typeof batch.at === 'string' &&
       Number.isFinite(Date.parse(batch.at)) &&
@@ -449,7 +460,7 @@ function apply(b: Book, batch: Batch) {
         break
       }
       case 'entry':
-        post(b, x)
+        post(b, x, tracker)
         break
       case 'allocation': {
         ensure(
@@ -508,7 +519,8 @@ function apply(b: Book, batch: Batch) {
 }
 export function replay(batches: Batch[]) {
   const b = blank()
-  for (const batch of batches) apply(b, batch)
+  const tracker = holdingTracker(b)
+  for (const batch of batches) apply(b, batch, tracker)
   return b
 }
 export function append(b: Book, batch: Batch) {
@@ -520,6 +532,7 @@ export function append(b: Book, batch: Batch) {
     ids: new Set(b.ids),
     entries: b.entries.slice(),
     allocations: new Map(b.allocations),
+    reservedAtCredit: new Map(b.reservedAtCredit),
     loans: new Map(b.loans),
     contacts: b.contacts.slice(),
     methods: b.methods.slice(),
@@ -580,6 +593,10 @@ export function report(b: Book, id: string, from = '', to = '') {
     rows: rows.map((row) => ({ ...row, running: row.running + start })),
   }
 }
+export function holdingAccount(b: Book, e: Entry) {
+  const original = e.undo ? b.index.get(e.undo) : e
+  return b.accounts.get(original?.transferOwner ?? original?.transferStorage ?? '')
+}
 export function matches(b: Book, e: Entry, q: string) {
   const term = q.trim().toLowerCase().replace(/,/g, '')
   return (
@@ -587,6 +604,7 @@ export function matches(b: Book, e: Entry, q: string) {
     [
       entryLabel(e),
       labels[e.kind],
+      holdingAccount(b, e)?.name ?? '',
       e.note,
       e.ref,
       e.party,
@@ -598,8 +616,13 @@ export function matches(b: Book, e: Entry, q: string) {
   )
 }
 export function describe(b: Book, e: Entry, side: Side) {
-  return e.legs
+  const fixed = holdingAccount(b, e)
+  const posted = e.legs
     .filter((l) => b.accounts.get(l.id)?.side === side)
     .map((l) => b.accounts.get(l.id)!.name + (l.fee ? ' (fee)' : ''))
     .join(' → ')
+  if (fixed?.side !== side) return posted
+  return [fixed.name + (side === 'owner' ? ' (owner)' : ' (held here)'), posted]
+    .filter(Boolean)
+    .join(' · ')
 }

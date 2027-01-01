@@ -9,6 +9,8 @@ import {
   append,
   balance,
   day,
+  describe,
+  matches,
   inverse,
   journal,
   key,
@@ -18,7 +20,8 @@ import {
   replay,
   sum,
 } from '../src/book'
-import { holdings, traceHoldings } from '../src/holdings'
+import { merge } from '../src/sync'
+import { holdings, traceHoldings, transferFunds } from '../src/holdings'
 import { issueLoan, people, repayLoan } from '../src/people'
 
 const account = (name: string, category: Account['category'] = 'Owner', mask = ''): Account => ({
@@ -257,4 +260,166 @@ test('mixed posting sequences always stay within both books and replay identical
     check(b)
   }
   for (const o of owners) assert.deepEqual(holdings(b, o), holdings(replay(events), o))
+})
+test('a selected location credits a new share on top of a prior reservation, including after restart', () => {
+  const funding = batch(
+    deposit(alex, cash, 112070n),
+    journal(uid(), 'banks', [leg(cash.id, -50000n), leg(savings.id, 50000n)]),
+    journal(uid(), 'owners', [leg(alex.id, -15000n), leg(sam.id, 15000n)]),
+  )
+  const original = [setup, funding, batch(reserve(sam, savings, 15000n))]
+  const move = batch(
+    journal(uid(), 'banks', [leg(cash.id, -12000n), leg(savings.id, 12000n)], {
+      transferOwner: alex.id,
+    }),
+  )
+  const gift = journal(uid(), 'owners', [leg(alex.id, -7000n), leg(sam.id, 7000n)], {
+    transferStorage: savings.id,
+  })
+  const before = replay([...original, move])
+  const after = append(before, batch(gift))
+  assert.equal(portion(after, alex, cash).amount, 50070n)
+  assert.equal(portion(after, alex, savings).amount, 40000n)
+  assert.equal(portion(after, sam, savings).amount, 22000n)
+  assert.equal(portion(after, sam, savings).reserved, 15000n)
+  assert.equal(holdings(after, alex).unassigned, 0n)
+  assert.equal(holdings(after, sam).unassigned, 0n)
+  const restored = replay(JSON.parse(JSON.stringify([...original, move, batch(gift)])))
+  assert.deepEqual(holdings(restored, alex), holdings(after, alex))
+  assert.deepEqual(
+    holdings(append(after, batch(inverse(uid(), gift, 'wrong'))), alex),
+    holdings(before, alex),
+  )
+  check(after)
+})
+const mixed = batch(
+  deposit(alex, main, 60000n),
+  deposit(sam, main, 30000n),
+  deposit(alex, savings, 40000n),
+  deposit(sam, wallet, 9000n),
+)
+const relocate = (amount: bigint, id = alex.id) =>
+  journal(uid(), 'banks', [leg(main.id, -amount), leg(savings.id, amount)], { transferOwner: id })
+const handOver = (amount: bigint, id = main.id) =>
+  journal(uid(), 'owners', [leg(alex.id, -amount), leg(sam.id, amount)], { transferStorage: id })
+
+test('named bank and owner transfers leave other shares intact and debit a separate fee only once', () => {
+  const initial = replay([setup, mixed])
+  const move = relocate(10005n)
+  move.legs.push(leg(sam.id, -70n, true), leg(wallet.id, -70n, true))
+  const b = append(initial, batch(move))
+  assert.equal(portion(b, alex, main).amount, 49995n)
+  assert.equal(portion(b, sam, main).amount, 30000n)
+  assert.equal(portion(b, alex, savings).amount, 50005n)
+  assert.equal(balance(b, alex.id), 100000n)
+  assert.equal(balance(b, sam.id), 38930n)
+  assert.equal(portion(b, sam, wallet).amount, 8930n)
+  assert.match(describe(b, move, 'owner'), /Alex .*Sam .*fee/)
+  assert.ok(matches(b, move, 'Alex'))
+  const send = handOver(20001n, savings.id)
+  const c = append(b, batch(send))
+  assert.equal(portion(c, alex, savings).amount, 30004n)
+  assert.equal(portion(c, sam, savings).amount, 20001n)
+  assert.equal(portion(c, sam, main).amount, 30000n)
+  assert.equal(balance(c, savings.id), 50005n)
+  assert.equal(balance(c, main.id), 79995n)
+  assert.ok(matches(c, send, 'Savings'))
+  const undo = inverse(uid(), send, 'Wrong location')
+  const replacement = { ...handOver(20001n), replaces: send.id }
+  const d = append(c, batch(undo, replacement))
+  assert.ok(matches(d, undo, 'Savings'))
+  assert.equal(portion(d, alex, main).amount, 29994n)
+  assert.equal(portion(d, sam, main).amount, 50001n)
+  assert.equal(portion(d, alex, savings).amount, 50005n)
+  assert.equal(portion(d, sam, savings).amount, 0n)
+  for (const item of [initial, b, c, d]) check(item)
+})
+
+test('loan and partial repayment can use different chosen locations, replay and reverse exactly', () => {
+  const b = replay([setup, mixed])
+  const [lender, borrower] = people(b)
+  const terms = { amount: 25000n, date: day(new Date()), note: 'Test', storage: savings.id }
+  const issue = batch(...issueLoan(b, lender, borrower, terms, uid))
+  const original = issue.changes.at(-1) as Entry
+  const lent = append(b, issue)
+  assert.equal(portion(lent, alex, savings).amount, 15000n)
+  assert.equal(portion(lent, sam, savings).amount, 25000n)
+  assert.equal(portion(lent, alex, main).amount, 60000n)
+  const payment = repayLoan(lent, original.id, { ...terms, amount: 6500n, storage: wallet.id }, uid)
+  const after = append(lent, batch(payment))
+  assert.equal(portion(after, sam, wallet).amount, 2500n)
+  assert.equal(portion(after, alex, wallet).amount, 6500n)
+  assert.equal(portion(after, sam, savings).amount, 25000n)
+  assert.equal(after.loans.get(original.id)?.paid, 6500n)
+  assert.deepEqual(reconcile(after), reconcile(b))
+  const undo = batch(inverse(uid(), payment, 'Wrong wallet'), inverse(uid(), original, 'Cancelled'))
+  const restored = replay([setup, mixed, issue, batch(payment), undo])
+  assert.deepEqual(holdings(restored, alex), holdings(b, alex))
+  assert.deepEqual(holdings(restored, sam), holdings(b, sam))
+  for (const item of [lent, after, restored]) check(item)
+})
+
+test('validate the chosen share, reservations, pair, date and same-source fees before committing', () => {
+  const b = replay([setup, mixed, batch(reserve(alex, main, 25000n))])
+  const before = holdings(b, alex)
+  const fee = relocate(35000n)
+  fee.legs.push(leg(alex.id, -1n, true), leg(main.id, -1n, true))
+  for (const e of [
+    fee,
+    relocate(35001n),
+    relocate(30001n, sam.id),
+    handOver(1n, wallet.id),
+    { ...handOver(1n), at: '2001-01-01T00:00:00.000Z' },
+  ])
+    assert.throws(() => append(b, batch(e)), /Insufficient funds/)
+  for (const e of [
+    relocate(1n, main.id),
+    handOver(1n, alex.id),
+    { ...relocate(1n), transferStorage: wallet.id },
+    { ...deposit(alex, savings, 50n), transferOwner: alex.id },
+  ])
+    assert.throws(() => append(b, batch(e)), /active owner/)
+  const archived = append(b, batch({ ...alex, version: 2, archived: true }))
+  assert.throws(() => append(archived, batch(relocate(1n))), /active owner/)
+  assert.deepEqual(holdings(b, alex), before)
+  const valid = append(b, batch(relocate(35000n)))
+  assert.equal(portion(valid, alex, main).amount, 25000n)
+  check(valid)
+})
+
+test('a selection can identify ambiguous pooled funds up to the common unassigned amount', () => {
+  const b = replay([
+    setup,
+    batch(
+      opening(uid(), alex, 4000n),
+      opening(uid(), sam, 6000n),
+      opening(uid(), main, 5000n),
+      opening(uid(), savings, 5000n),
+    ),
+  ])
+  assert.deepEqual(transferFunds(b, traceHoldings(b), main.id, alex.id), {
+    known: 0n,
+    limit: 4000n,
+    reserve: 0n,
+  })
+  const moved = append(b, batch(relocate(4000n)))
+  assert.equal(portion(moved, alex, savings).amount, 4000n)
+  assert.equal(portion(moved, alex, main).amount, 0n)
+  assert.equal(holdings(moved, alex).unassigned, 0n)
+  check(moved)
+})
+
+test('offline rebase rejects a competing transfer against the same owner at one bank', () => {
+  const first = batch(relocate(40000n)),
+    second = batch(handOver(25000n))
+  const records = [
+    { batch: setup, revision: 1 },
+    { batch: mixed, revision: 2 },
+    { batch: first, revision: null },
+  ]
+  assert.throws(() => merge(records, [{ batch: second, revision: 3 }]), /Insufficient funds/)
+  assert.equal(records[2].revision, null)
+  const retried = merge(records, [{ batch: first, revision: 3 }])
+  assert.equal(retried.length, 3)
+  assert.equal(portion(replay(retried.map((r) => r.batch)), alex, main).amount, 20000n)
 })

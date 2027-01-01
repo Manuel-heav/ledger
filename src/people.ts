@@ -101,7 +101,7 @@ export function contactName(b: Book, id: string) {
 export function loanTitle(b: Book, l: Loan) {
   return contactName(b, l.lenderContact) + ' → ' + contactName(b, l.borrowerContact)
 }
-type Terms = { amount: bigint; date: string; note: string }
+type Terms = { amount: bigint; date: string; note: string; storage?: string }
 function postingTime({ amount, date }: Terms) {
   const now = new Date()
   ensure(validDate(date) && date <= day(now), 'Choose a date up to today')
@@ -145,6 +145,7 @@ export function issueLoan(
       at,
       note: terms.note.trim(),
       party: lender.name + ' → ' + borrower.name,
+      ...(terms.storage ? { transferStorage: terms.storage } : {}),
       loan: {
         type: 'issue',
         date: terms.date,
@@ -167,6 +168,7 @@ export function repayLoan(b: Book, id: string, terms: Terms, uid: () => string) 
     at,
     note: terms.note.trim(),
     party: contactName(b, l.borrowerContact) + ' → ' + contactName(b, l.lenderContact),
+    ...(terms.storage ? { transferStorage: terms.storage } : {}),
     loan: { type: 'repay', loanId: id, date: terms.date },
   })
 }
