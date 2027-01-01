@@ -14,7 +14,23 @@ export type Account = {
   archived: boolean
   version: number
 }
-export type Listing = { type: 'contact' | 'method'; name: string; id: string }
+export type Destination = { receiverBank?: string; receiverAccount?: string }
+export type Listing = { type: 'contact' | 'method'; name: string; id: string } & Destination
+export type LoanEvent =
+  | { type: 'issue'; lenderContact: string; borrowerContact: string; date: string; due?: string }
+  | { type: 'repay'; loanId: string; date: string }
+export type Loan = {
+  id: string
+  lender: string
+  borrower: string
+  lenderContact: string
+  borrowerContact: string
+  date: string
+  due?: string
+  principal: bigint
+  paid: bigint
+  repayments: string[]
+}
 export type Kind =
   'deposit' | 'withdrawal' | 'owners' | 'banks' | 'adjustment' | 'fee' | 'opening' | 'reversal'
 export const labels: Record<Kind, string> = {
@@ -32,7 +48,7 @@ export interface Leg {
   delta: string
   fee?: boolean
 }
-export interface Entry {
+export interface Entry extends Destination {
   type: 'entry'
   id: string
   kind: Kind
@@ -40,9 +56,9 @@ export interface Entry {
   legs: Leg[]
   note: string
   party: string
-  // External destination details belong to the payment, never to a storage account.
-  receiverBank?: string
-  receiverAccount?: string
+  // A payment keeps its own snapshot even after later sends to this contact.
+  rememberReceiver?: boolean
+  loan?: LoanEvent
   contact?: string
   method: string
   ref: string
@@ -70,6 +86,7 @@ export type Book = {
   reversed: Set<string>
   checks: Map<string, Check>
   allocations: Map<string, bigint>
+  loans: Map<string, Loan>
   contacts: Listing[]
   methods: Listing[]
   statements: Statement[]
@@ -169,6 +186,7 @@ export function blank(): Book {
     reversed: new Set(),
     checks: new Map(),
     allocations: new Map(),
+    loans: new Map(),
     contacts: [],
     methods: [],
     statements: [],
@@ -177,9 +195,91 @@ export function blank(): Book {
   }
 }
 const canonical = (s: string) => typeof s === 'string' && /^(0|-?[1-9]\d*)$/.test(s)
+export function entryLabel(e: Entry) {
+  return e.loan ? (e.loan.type === 'issue' ? 'Loan' : 'Loan repayment') : labels[e.kind]
+}
+export function loanId(e: Entry) {
+  return e.loan?.type === 'repay' ? e.loan.loanId : e.loan ? e.id : undefined
+}
+export const remaining = (b: Book, loan: Loan) =>
+  b.reversed.has(loan.id) ? 0n : loan.principal - loan.paid
+export function loanStatus(b: Book, loan: Loan, today = day(new Date())) {
+  if (b.reversed.has(loan.id)) return 'Reversed'
+  if (!remaining(b, loan)) return 'Paid'
+  if (loan.due && loan.due < today) return 'Overdue'
+  return loan.paid ? 'Partly paid' : 'Open'
+}
+
+// A loan is a tagged owner transfer. Its amount and direction come exclusively
+// from the two balanced postings. A reversal adjusts the same projection.
+function postLoan(b: Book, e: Entry) {
+  const original = e.undo ? b.index.get(e.undo) : undefined
+  const event = original?.loan ?? e.loan
+  if (!event) return
+  ensure(
+    !e.loan ||
+      (e.kind === 'owners' && !e.replaces && e.legs.length === 2 && e.legs.every((l) => !l.fee)),
+    'Loans must transfer ownership only',
+  )
+  ensure(typeof event.date === 'string' && validDate(event.date), 'Invalid loan date')
+  const source = original ?? e
+  const [from, to] = source.legs
+  const amount = BigInt(to.delta)
+  if (event.type === 'issue') {
+    if (original) {
+      ensure(!b.loans.get(source.id)?.paid, 'Reverse the repayments before reversing this loan')
+      return
+    }
+    ensure(
+      event.lenderContact !== event.borrowerContact &&
+        [event.lenderContact, event.borrowerContact].every((id) => b.contacts.some((c) => c.id === id)),
+      'Choose two different contacts',
+    )
+    ensure(
+      event.due === undefined ||
+        (typeof event.due === 'string' && validDate(event.due) && event.due >= event.date),
+      'The due date cannot precede the loan',
+    )
+    b.loans.set(e.id, {
+      id: e.id,
+      lender: from.id,
+      borrower: to.id,
+      lenderContact: event.lenderContact,
+      borrowerContact: event.borrowerContact,
+      date: event.date,
+      due: event.due,
+      principal: amount,
+      paid: 0n,
+      repayments: [],
+    })
+  } else {
+    ensure(event.type === 'repay', 'Unknown loan activity')
+    const loan = b.loans.get(event.loanId)
+    ensure(loan && !b.reversed.has(loan.id), 'Select an active loan')
+    ensure(
+      from.id === loan.borrower && to.id === loan.lender,
+      'Repayment must go from borrower to lender',
+    )
+    ensure(event.date >= loan.date, 'Repayment cannot precede the loan')
+    const paid = loan.paid + (original ? -amount : amount)
+    ensure(paid >= 0n && paid <= loan.principal, 'Repayment exceeds the outstanding loan')
+    b.loans.set(loan.id, {
+      ...loan,
+      paid,
+      repayments: original ? loan.repayments : [...loan.repayments, e.id],
+    })
+  }
+  if (!original)
+    ensure(
+      amount <= balance(b, from.id) - reserved(b, from.id),
+      'The paying owner has insufficient unallocated funds',
+    )
+}
 function post(b: Book, e: Entry) {
   ensure(
     [e.note, e.party, e.method, e.ref].every((v) => typeof v === 'string') &&
+      (e.rememberReceiver === undefined ||
+        (typeof e.rememberReceiver === 'boolean' && e.kind === 'withdrawal')) &&
       [e.receiverBank, e.receiverAccount].every(
         (v) => v === undefined || (e.kind === 'withdrawal' && typeof v === 'string'),
       ) &&
@@ -280,6 +380,7 @@ function post(b: Book, e: Entry) {
       b.refs.add(r)
     }
   }
+  postLoan(b, e)
   for (const l of e.legs) b.balances.set(l.id, balance(b, l.id) + BigInt(l.delta))
   b.index.set(e.id, e)
   b.entries.push(e)
@@ -337,6 +438,12 @@ function apply(b: Book, batch: Batch) {
           x.name.trim() &&
             !list.some((l) => l.id === x.id || l.name.toLowerCase() === x.name.toLowerCase()),
           'Provide a new name',
+        )
+        ensure(
+          [x.receiverBank, x.receiverAccount].every(
+            (v) => v === undefined || (x.type === 'contact' && typeof v === 'string'),
+          ),
+          'Invalid receiver details',
         )
         list.push(x)
         break
@@ -413,6 +520,7 @@ export function append(b: Book, batch: Batch) {
     ids: new Set(b.ids),
     entries: b.entries.slice(),
     allocations: new Map(b.allocations),
+    loans: new Map(b.loans),
     contacts: b.contacts.slice(),
     methods: b.methods.slice(),
     statements: b.statements.slice(),
@@ -477,6 +585,7 @@ export function matches(b: Book, e: Entry, q: string) {
   return (
     !term ||
     [
+      entryLabel(e),
       labels[e.kind],
       e.note,
       e.ref,

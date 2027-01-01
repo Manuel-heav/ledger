@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID as id } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { Account, Change, inverse, journal, leg } from '../src/book'
+import { Account, Batch, Change, balance, inverse, journal, leg, remaining, replay } from '../src/book'
 test('PostgreSQL migration • isolated reads, protected writes, atomic replay & reversal', async () => {
   const db = new PGlite()
   const alice = id(),
@@ -38,7 +38,7 @@ test('PostgreSQL migration • isolated reads, protected writes, atomic replay &
       category: side === 'owner' ? 'Owner' : 'Bank',
       institution: '',
       mask: '',
-      color: '',
+      color: '#123456',
       initials: '',
     })
     const deposit = journal(id(), 'deposit', [leg(o, 500n), leg(s, 500n)])
@@ -72,6 +72,42 @@ test('PostgreSQL migration • isolated reads, protected writes, atomic replay &
     assert.deepEqual((await db.query('select body from ledger_batches where revision=4')).rows, [
       { body: payment },
     ])
+    // The deployed schema already transports contacts and loan events in the
+    // same atomic batch. Exercise that contract without a hosted project.
+    const second = id(),
+      lenderContact = id(),
+      borrowerContact = id()
+    const loan = journal(id(), 'owners', [leg(o, -200n), leg(second, 200n)], {
+      loan: { type: 'issue', lenderContact, borrowerContact, date: '2026-02-01', due: '2026-02-11' },
+    })
+    const lending = batch([
+      acct(second, 'owner'),
+      { type: 'contact', name: 'Alex', id: lenderContact },
+      {
+        type: 'contact',
+        name: 'Sam',
+        id: borrowerContact,
+        receiverBank: 'Example',
+        receiverAccount: '0012',
+      },
+      loan,
+    ])
+    assert.deepEqual(await rpc(lending, 4), { rev: 5 })
+    const repayment = batch([
+      journal(id(), 'owners', [leg(second, -70n), leg(o, 70n)], {
+        loan: { type: 'repay', loanId: loan.id, date: '2026-02-05' },
+      }),
+    ])
+    await assert.rejects(rpc(repayment, 4), /Stale/)
+    assert.deepEqual(await rpc(repayment, 5), { rev: 6 })
+    assert.deepEqual(await rpc(repayment, 5), { rev: 6 })
+    const history = await db.query<{ body: Batch }>('select body from ledger_batches order by revision')
+    const book = replay(history.rows.map((r) => r.body))
+    assert.equal(remaining(book, book.loans.get(loan.id)!), 130n)
+    assert.equal(book.contacts.find((c) => c.id === borrowerContact)?.receiverAccount, '0012')
+    assert.equal(balance(book, s), 450n)
+    assert.equal(balance(book, o), 320n)
+    assert.equal(balance(book, second), 130n)
     await assert.rejects(db.exec('delete from postings'), /permission denied/)
     await db.exec(`insert into storage.objects values('receipts','${alice}/a.jpg')`)
     await auth(bob)
