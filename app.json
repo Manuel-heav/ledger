@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ledger",
     "slug": "ledger-private",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "ledgerprivate",
@@ -22,7 +22,8 @@
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "versionCode": 3
+      "softwareKeyboardLayoutMode": "resize",
+      "versionCode": 4
     },
     "plugins": [
       "expo-router",

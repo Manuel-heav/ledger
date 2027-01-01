@@ -29,6 +29,14 @@ Ledger allows Android screenshots and screen recording from version 1.0.2. Use t
 7. Review each bank under **Reconciliation**. A manual check stores the actual amount and the expected book amount at that time. The displayed gap compares the last actual amount with the current book. Check again after new transactions. Separate bank differences may cancel in the overall total.
 8. Open any account, choose optional start and end dates, and share a PDF or Excel statement. The text filter narrows your screen. Exports include the entire selected period. Use Android's share sheet to choose a recipient.
 
+## Entering payments
+
+Version 1.0.3 keeps the active field in view as the Android keyboard opens. You can scroll to the next field or tap Save while typing.
+
+In **Send**, add **Receiver bank** and **Receiver account** independently if needed. An account number is text, so leading zeros, spaces and letters survive. These fields describe the external destination only. They never add an account, change postings or initiate a transfer. The transaction detail masks the account until you tap **Show account**. PDF and Excel statements mask it, too. Search and **Edit transaction** use the complete details. Synced journals and complete backups include the full values. Keep them private.
+
+Install updates over the existing app to preserve the encrypted vault, including any pending changes. No data migration is needed for these optional fields.
+
 ## Accounting rules
 
 | Operation | Ownership | Storage |

@@ -1,4 +1,11 @@
-# Ledger 1.0.2 verification
+# Ledger 1.0.3 verification
+
+- Installed the signed Android update (version code 4) over 1.0.2 on a disconnected Android 12 ARM64 emulator. The synthetic encrypted vault reopened with its earlier entries and the same 1,000.20 ETB balance. The signing certificate and configured project were unchanged.
+- Tapped the lowest Send field with the software keyboard enabled. Verified that it moved above the keyboard, scrolling stayed available, and Save was accessible. Entered a receiver account starting with zeros, checked masking and reveal, then reopened Edit and verified the original value.
+- Type checking, 16 automated tests and the three Android test stages passed. A local PostgreSQL test confirmed payment metadata round-trips through the existing journal and batch tables with duplicate retry protection. No production reads, writes or schema changes were needed for these tests.
+- Test on a physical device with your preferred keyboard if its sizing differs from the emulator.
+
+## Ledger 1.0.2 verification
 
 Installed the signed APK for version code 3 over 1.0.1 on an Android 12 ARM64 emulator. Both packages used the same signing certificate. Android's screenshot action previously captured a blank app window. After the update it captured the visible dashboard. The bundled Supabase client settings matched the existing configuration. TypeScript and all 15 automated tests passed.
 
